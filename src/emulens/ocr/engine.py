@@ -27,13 +27,23 @@ class OCREngine:
         task_id: str | None = None,
         device: dict[str, Any] | None = None,
         min_confidence: float | None = None,
+        region: tuple[int, int, int, int] | None = None,
     ) -> dict[str, Any]:
         image_path = Path(image).expanduser().resolve()
         if not image_path.is_file():
             raise FileNotFoundError(f"图片不存在：{image_path}")
 
         original = load_image(image_path)
-        work_path, scale = self._prepare(original, image_path)
+        offset = (0, 0)
+        if region is not None:
+            x, y, width, height = self._validate_region(region, original.shape)
+            crop = original[y : y + height, x : x + width]
+            resized = resize_if_needed(crop)
+            scale = resized.shape[1] / crop.shape[1]
+            work_path, scale = self._write_temp(resized, scale)
+            offset = (x, y)
+        else:
+            work_path, scale = self._prepare(original, image_path)
 
         was_initialized = self._provider.initialized
         init_started = time.perf_counter()
@@ -56,7 +66,7 @@ class OCREngine:
             ]
 
         height, width = original.shape[:2]
-        payload_items = [self._item_to_dict(item, scale) for item in items]
+        payload_items = [self._item_to_dict(item, scale, offset) for item in items]
 
         return {
             "schema_version": "1.0",
@@ -80,24 +90,53 @@ class OCREngine:
         resized = resize_if_needed(image)
         if resized is image:
             return source, 1.0
+        return OCREngine._write_temp(resized, resized.shape[1] / image.shape[1])
 
-        scale = resized.shape[1] / image.shape[1]
+    @staticmethod
+    def _write_temp(image: Any, scale: float) -> tuple[Path, float]:
         fd, tmp_name = tempfile.mkstemp(prefix="emulens-", suffix=".png")
         os.close(fd)
         tmp_path = Path(tmp_name)
         try:
-            save_image(resized, tmp_path)
+            save_image(image, tmp_path)
         except Exception:
             tmp_path.unlink(missing_ok=True)
             raise
         return tmp_path, scale
 
     @staticmethod
-    def _item_to_dict(item: TextItem, scale: float) -> dict[str, Any]:
+    def _validate_region(
+        region: tuple[int, int, int, int], shape: tuple[int, ...]
+    ) -> tuple[int, int, int, int]:
+        x, y, width, height = region
+        image_height, image_width = shape[:2]
+        if (
+            width <= 0
+            or height <= 0
+            or x < 0
+            or y < 0
+            or x + width > image_width
+            or y + height > image_height
+        ):
+            raise ValueError(
+                f"无效区域：{region}（图像 {image_width}x{image_height}）"
+            )
+        return x, y, width, height
+
+    @staticmethod
+    def _item_to_dict(
+        item: TextItem, scale: float, offset: tuple[int, int] = (0, 0)
+    ) -> dict[str, Any]:
         bbox = item.bbox
         center = None
         if bbox:
-            bbox = [[round(point[0] / scale), round(point[1] / scale)] for point in bbox]
+            bbox = [
+                [
+                    round(point[0] / scale) + offset[0],
+                    round(point[1] / scale) + offset[1],
+                ]
+                for point in bbox
+            ]
             center = [
                 round(sum(point[0] for point in bbox) / len(bbox)),
                 round(sum(point[1] for point in bbox) / len(bbox)),

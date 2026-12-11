@@ -1,4 +1,4 @@
-"""MCP server exposing local PaddleOCR and ADB screenshot tools over stdio."""
+"""MCP server exposing EmuLens device, OCR and vision tools over stdio."""
 
 from __future__ import annotations
 
@@ -7,11 +7,15 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 from emulens.adb_capture import (
+    _safe_serial,
     capture_screenshot,
-    list_devices,
 )
 from emulens.adb_capture import get_device_info as adb_device_info
+from emulens.adb_capture import list_devices as adb_list_devices
 from emulens.ocr import get_ocr_engine
+from emulens.scheduler import get_scheduler
+from emulens.scheduler.operations import submit_batch
+from emulens.vision.text_locator import find_text as locate_text
 
 mcp = FastMCP("emulens")
 
@@ -20,16 +24,15 @@ def _predict(image: str | Path, device: dict[str, str] | None = None) -> dict:
     return get_ocr_engine().predict(image, device=device)
 
 
-@mcp.tool()
-def ocr_image(path: str) -> dict:
-    """识别本地图片中的文字，返回文本、置信度和坐标框。"""
-    return _predict(path)
+def _find(path: str, keyword: str, **kwargs) -> list[dict]:
+    result = get_ocr_engine().predict(path)
+    return locate_text(result["ocr"]["items"], keyword, **kwargs)
 
 
 @mcp.tool()
-def adb_list_devices() -> list[dict[str, str]]:
+def list_devices() -> dict:
     """列出已连接的 ADB 设备。"""
-    return list_devices()
+    return {"devices": adb_list_devices()}
 
 
 @mcp.tool()
@@ -39,10 +42,77 @@ def get_device_info(serial: str) -> dict:
 
 
 @mcp.tool()
-def ocr_capture(serial: str) -> dict:
-    """截取指定 Android 设备屏幕并识别文字（serial 例如 emulator-5554）。"""
-    target = Path("output") / f"{serial.replace(':', '_')}_capture.png"
+def capture_screen(serial: str) -> dict:
+    """截取指定设备屏幕并保存到 output/。"""
+    target = Path("output") / f"{_safe_serial(serial)}.png"
+    return {"serial": serial, "status": "success", "path": str(capture_screenshot(serial, target))}
+
+
+@mcp.tool()
+def ocr_image(path: str) -> dict:
+    """识别本地图片中的文字，返回文本、置信度和坐标框。"""
+    return _predict(path)
+
+
+@mcp.tool()
+def ocr_device(serial: str) -> dict:
+    """截取指定设备屏幕并识别文字。"""
+    target = Path("output") / f"{_safe_serial(serial)}.png"
     return _predict(capture_screenshot(serial, target), device={"serial": serial})
+
+
+@mcp.tool()
+def ocr_batch(serials: list[str]) -> dict:
+    """提交多设备截图+识别任务，返回任务 ID 列表。"""
+    return {"status": "queued", "task_ids": submit_batch(get_scheduler(), serials)}
+
+
+@mcp.tool()
+def find_text(
+    path: str,
+    keyword: str,
+    mode: str = "contains",
+    ignore_case: bool = False,
+    min_confidence: float | None = None,
+) -> dict:
+    """识别图片并查找关键词，返回匹配的文字、置信度、边界框与中心点。"""
+    matches = _find(
+        path,
+        keyword,
+        mode=mode,
+        ignore_case=ignore_case,
+        min_confidence=min_confidence,
+    )
+    return {"keyword": keyword, "matches": matches}
+
+
+@mcp.tool()
+def find_text_coordinates(
+    path: str,
+    keyword: str,
+    mode: str = "contains",
+    ignore_case: bool = False,
+    min_confidence: float | None = None,
+) -> dict:
+    """查找关键词并只返回匹配文字的中心坐标。"""
+    matches = _find(
+        path,
+        keyword,
+        mode=mode,
+        ignore_case=ignore_case,
+        min_confidence=min_confidence,
+    )
+    return {
+        "coordinates": [
+            list(item["center"]) for item in matches if item.get("center")
+        ]
+    }
+
+
+@mcp.tool()
+def get_task_status(task_id: str) -> dict:
+    """查询任务状态与结果（task_id 由 ocr_batch 返回）。"""
+    return get_scheduler().get(task_id)
 
 
 def main() -> None:

@@ -21,6 +21,7 @@ class FakeProvider:
         ]
         self.initialized = False
         self.paths: list[Path] = []
+        self.shapes: list[tuple[int, ...] | None] = []
 
     def initialize(self) -> None:
         time.sleep(0.005)
@@ -28,6 +29,8 @@ class FakeProvider:
 
     def recognize(self, image_path: Path) -> list[TextItem]:
         self.paths.append(Path(image_path))
+        image = cv2.imread(str(image_path))
+        self.shapes.append(None if image is None else image.shape)
         return list(self._items)
 
 
@@ -126,3 +129,26 @@ def test_missing_image_raises_before_provider(tmp_path: Path) -> None:
         OCREngine(provider).predict(tmp_path / "nope.png")
 
     assert provider.paths == []
+
+def test_region_ocr_crops_and_offsets_coordinates(tmp_path: Path) -> None:
+    image = _write_image(tmp_path / "screen.png", 100, 80)
+    item = TextItem("hit", 0.9, [[0, 0], [10, 0], [10, 10], [0, 10]])
+    provider = FakeProvider([item])
+
+    result = OCREngine(provider).predict(image, region=(20, 10, 50, 40))
+
+    assert provider.shapes[0] == (40, 50, 3)
+    assert not provider.paths[0].exists()
+    assert result["image"]["width"] == 100
+    assert result["ocr"]["items"][0]["bbox"] == [
+        [20, 10], [30, 10], [30, 20], [20, 20]
+    ]
+    assert result["ocr"]["items"][0]["center"] == [25, 15]
+
+
+@pytest.mark.parametrize("region", [(90, 70, 20, 20), (0, 0, 0, 10), (-1, 0, 10, 10)])
+def test_invalid_region_raises(tmp_path: Path, region) -> None:
+    image = _write_image(tmp_path / "screen.png", 100, 80)
+
+    with pytest.raises(ValueError):
+        OCREngine(FakeProvider()).predict(image, region=region)

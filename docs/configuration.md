@@ -1,0 +1,38 @@
+# EmuLens 配置
+
+## 环境
+
+- Python 3.12、uv；`uv sync` 安装依赖与 editable 包。
+- `adb` 需在 `PATH` 中。
+- 首次 OCR 会下载/加载模型（约 1.2s 缓存加载，冷下载更久）。
+
+## 模型目录
+
+| 环境变量 | 说明 |
+|---|---|
+| `PADDLE_OCR_DET_MODEL_DIR` | 自定义检测模型目录（完整时才传入） |
+| `PADDLE_OCR_REC_MODEL_DIR` | 自定义识别模型目录 |
+
+未设置时使用 PaddleX 默认缓存 `~/.paddlex/official_models/`。项目 `models/` 仅存放可选本地模型，已被 gitignore（保留 `.gitkeep`）。
+
+## 输出
+
+| 路径 | 内容 |
+|---|---|
+| `output/` | OCR JSON、单张截图、可视化图 |
+| `output/captures/` | 批量截图（`{safe_serial}.png`） |
+| `output/benchmark.json` | 基准测试报告 |
+
+## 运行参数
+
+- API 上传上限：`MAX_UPLOAD_BYTES = 20MB`。
+- ADB 默认超时：列表/信息 20s，截图 30s。
+- 调度器默认：单 worker、队列上限 100；队列满时拒绝提交。
+- 区域 OCR 降采样阈值：1920px（仅缩小不放大）。
+- 服务默认监听 `127.0.0.1:8000`，仅本机。
+
+## 测试开关
+
+| 变量 | 作用 |
+|---|---|
+| `EMULENS_RUN_OCR=1` | 运行真实模型 OCR 集成测试 |

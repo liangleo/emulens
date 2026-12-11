@@ -20,8 +20,11 @@
 | 图片处理 | `src/emulens/image_processor.py` | OpenCV 读图、等比降采样、保存 | cv2 |
 | ADB | `src/emulens/adb_capture.py` | 设备列表、设备信息（型号/分辨率/Android 版本）、单/批量截图、PNG 魔数校验、超时与错误翻译 | subprocess |
 | 设备管理 | `src/emulens/emulator_manager.py` | 在线过滤、serial 校验的薄封装 | adb_capture |
+| 调度器 | `src/emulens/scheduler/scheduler.py` | 有界队列、单 worker 串行执行、任务状态/重试/统计 | queue、threading |
+| 任务操作 | `src/emulens/scheduler/operations.py` | OCR 与截图识别的任务构建 | scheduler、ocr、adb_capture |
+| 文本定位 | `src/emulens/vision/text_locator.py` | 关键词查找（contains/exact/fuzzy）、中心点、阅读顺序排序 | 标准库 |
 | CLI | `src/emulens/cli.py` | `emulens-ocr` 入口 | ocr |
-| HTTP API | `src/emulens/ocr_server.py` | `/health`、`/devices`、`/ocr`、`/ocr/capture` | ocr、adb_capture、fastapi |
+| HTTP API | `src/emulens/ocr_server.py` | 健康、设备、截图、OCR、批量与异步任务；统一错误结构 | ocr、scheduler、adb_capture、fastapi |
 | MCP | `src/emulens/mcp_server.py` | `ocr_image`、`adb_list_devices`、`ocr_capture` 工具 | ocr、adb_capture、mcp |
 
 依赖规则：
@@ -89,6 +92,8 @@
 ## 5. 并发与资源模型
 
 - 单进程、CPU 推理；模型由 `get_ocr_engine()` 全局单例持有。
+- 批量任务经 `TaskScheduler` 进入有界队列，默认单 worker 串行执行，worker 数可配置；队列满时提交直接拒绝。
+- 任务状态：`queued → running → success / failed / cancelled`；ADB/运行期错误可重试，输入类错误不重试。
 - Provider 初始化使用 double-checked locking，避免重复加载；推理本身当前**未加锁**，默认串行使用。
 - FastAPI 的同步路由运行在线程池中，并发请求可能同时进入推理；在引入任务队列（Milestone 3）前，不要假设高并发安全。
 - 降采样临时文件写系统临时目录，`finally` 中删除；单张截图写 `output/`，批量截图写 `output/captures/` 并保留。
@@ -123,17 +128,23 @@ src/emulens/
 ├── cli.py
 ├── ocr_server.py
 ├── mcp_server.py
+├── sdk.py
 └── ocr/
     ├── engine.py
     └── providers/
         ├── base.py
         └── paddleocr_provider.py
+├── scheduler/
+│   ├── scheduler.py
+│   └── operations.py
+├── vision/
+│   └── text_locator.py
 tests/{unit,integration,fixtures}
 docs/{architecture.md,diagrams/,superpowers/}
-scripts/setup.sh
+scripts/{setup.sh,benchmark.py}
 ```
 
-按 ROADMAP 逐步演进，**只在对应里程碑需要时**增加 `core/`、`device/`、`vision/`、`scheduler/`、`api/`、`mcp/` 等子包，不提前拆分。拆分时保持本文的依赖方向不变。
+按 ROADMAP 逐步演进，**只在对应里程碑需要时**增加 `core/`、`device/`、`vision/`、`api/`、`mcp/` 等子包，不提前拆分。拆分时保持本文的依赖方向不变。
 
 ## 9. 里程碑映射
 

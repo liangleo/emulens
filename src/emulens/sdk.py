@@ -1,0 +1,73 @@
+"""Python SDK for local EmuLens usage."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from emulens.adb_capture import _safe_serial, capture_screenshot
+from emulens.emulator_manager import EmulatorManager
+from emulens.ocr import get_ocr_engine
+from emulens.scheduler import get_scheduler
+from emulens.scheduler.operations import submit_batch as submit_batch_tasks
+from emulens.vision.text_locator import find_text as locate_text
+
+
+class EmuLens:
+    def __init__(self, output_dir: str | Path = "output") -> None:
+        self._output_dir = Path(output_dir)
+        self._manager = EmulatorManager()
+
+    def devices(self, online_only: bool = True) -> list[dict[str, str]]:
+        return self._manager.devices(online_only=online_only)
+
+    def device_info(self, serial: str) -> dict[str, str | None]:
+        return self._manager.info(serial)
+
+    def capture(self, serial: str, output: str | Path | None = None) -> Path:
+        target = Path(output) if output else self._output_dir / f"{_safe_serial(serial)}.png"
+        self._manager.require_device(serial)
+        return capture_screenshot(serial, target)
+
+    def ocr_image(
+        self, image: str | Path, *, device: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        return get_ocr_engine().predict(image, device=device)
+
+    def ocr_device(self, serial: str, *, output_dir: str | Path | None = None) -> dict[str, Any]:
+        target = Path(output_dir or self._output_dir) / f"{_safe_serial(serial)}.png"
+        path = capture_screenshot(serial, target)
+        return get_ocr_engine().predict(path, device={"serial": serial})
+
+    def find_text(
+        self, image: str | Path, keyword: str, **kwargs: Any
+    ) -> list[dict[str, Any]]:
+        result = self.ocr_image(image)
+        return locate_text(result["ocr"]["items"], keyword, **kwargs)
+
+    def find_text_coordinates(
+        self, image: str | Path, keyword: str, **kwargs: Any
+    ) -> list[list[int]]:
+        return [
+            list(item["center"])
+            for item in self.find_text(image, keyword, **kwargs)
+            if item.get("center")
+        ]
+
+    def submit_batch(
+        self, serials: list[str], *, output_dir: str | Path | None = None
+    ) -> list[str]:
+        return submit_batch_tasks(
+            get_scheduler(),
+            serials,
+            output_dir=output_dir or self._output_dir / "captures",
+        )
+
+    def task_status(self, task_id: str) -> dict[str, Any]:
+        return get_scheduler().get(task_id)
+
+    def result(self, task_id: str) -> Any:
+        return get_scheduler().result(task_id)
+
+    def wait(self, task_id: str, timeout: float | None = None) -> dict[str, Any]:
+        return get_scheduler().wait(task_id, timeout)

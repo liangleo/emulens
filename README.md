@@ -50,7 +50,20 @@ uv run emulens-ocr tests/fixtures/test.png
 
 传入其他图片的路径即可。结果 JSON 保存在 `output/`。
 
-## 5. ADB 截图
+## 5. 关键词定位
+
+```python
+from emulens.ocr import get_ocr_engine
+from emulens.vision import find_text, find_text_center
+
+result = get_ocr_engine().predict("tests/fixtures/test.png")
+print(find_text_center(result["ocr"]["items"], "怪物图鉴"))   # [172, 48]
+print(find_text(result["ocr"]["items"], "BOSS", mode="fuzzy"))
+```
+
+也支持区域识别：`predict(..., region=(x, y, w, h))`，坐标仍相对原图。HTTP 接口见 [docs/api.md](docs/api.md) 的 `/vision/find`。
+
+## 6. ADB 截图
 
 ```bash
 uv run emulens-adb --list
@@ -66,7 +79,7 @@ adb devices
 adb -s emulator-5554 exec-out screencap -p > output/screenshot.png
 ```
 
-## 6. HTTP 服务
+## 7. HTTP 服务
 
 ```bash
 uv run emulens-server
@@ -76,8 +89,13 @@ uv run emulens-server
 - `GET /health`：服务状态
 - `GET /devices`：ADB 设备列表
 - `GET /devices/{serial}`：设备型号、分辨率与 Android 版本
+- `POST /devices/{serial}/capture`：设备截图
 - `POST /ocr`：上传图片进行 OCR（multipart 字段名 `file`）
 - `POST /ocr/capture`：指定 `serial`，先截图再识别
+- `POST /ocr/batch`：批量提交设备识别任务
+- `POST /tasks`、`GET /tasks/{task_id}`、`GET /results/{task_id}`：异步任务
+
+错误结构与错误码见 [docs/api.md](docs/api.md)。
 
 示例：
 
@@ -86,9 +104,9 @@ curl -F "file=@tests/fixtures/test.png" http://127.0.0.1:8000/ocr
 curl -X POST "http://127.0.0.1:8000/ocr/capture?serial=emulator-5554"
 ```
 
-## 7. MCP 服务器
+## 8. MCP 服务器
 
-通过 stdio 暴露 `ocr_image`、`adb_list_devices`、`get_device_info`、`ocr_capture` 四个工具：
+通过 stdio 暴露 `list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`get_task_status` 九个工具，详见 [docs/mcp.md](docs/mcp.md)：
 
 ```bash
 uv run emulens-mcp
@@ -96,7 +114,37 @@ uv run emulens-mcp
 
 项目根目录的 `.mcp.json` 已注册该服务，Claude Code 等 harness 打开本项目后即可直接调用。
 
-## 8. 测试
+## 9. 批量任务与基准
+
+多设备截图+识别通过调度器串行执行（有界队列、单 worker，worker 数可配置）：
+
+```python
+from emulens.scheduler import TaskScheduler
+from emulens.scheduler.operations import submit_batch
+
+scheduler = TaskScheduler()
+task_ids = submit_batch(scheduler, ["192.168.10.26:5561"])
+task = scheduler.wait(task_ids[0])
+print(task["status"], task["result"]["ocr"]["text_count"])
+scheduler.shutdown()
+```
+
+性能基准：`uv run python scripts/benchmark.py`，报告写入 `output/benchmark.json`。
+
+### Python SDK
+
+```python
+from emulens.sdk import EmuLens
+
+client = EmuLens()
+print(client.devices())                                   # 在线设备
+print(client.ocr_image("tests/fixtures/test.png")["ocr"]["text_count"])
+print(client.find_text_coordinates("tests/fixtures/test.png", "怪物图鉴"))
+```
+
+更多示例见 `examples/`。
+
+## 10. 测试
 
 ```bash
 uv run pytest                            # 单元测试（mock 模型与 adb，秒级）
@@ -106,7 +154,7 @@ EMULENS_RUN_OCR=1 uv run pytest -m integration  # 只跑真实模型测试
 
 样例图位于 `tests/fixtures/test.png`。
 
-## 9. 说明
+## 11. 说明
 
 - OCR 引擎采用懒加载，服务启动时不会立即加载模型。
 - 首次调用 OCR 可能较慢，因为需要初始化模型。

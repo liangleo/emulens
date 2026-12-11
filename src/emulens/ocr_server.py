@@ -1,26 +1,103 @@
-"""FastAPI endpoints for local OCR and ADB screenshot recognition."""
+"""FastAPI endpoints for local OCR, device capture and task management."""
 
 from __future__ import annotations
 
 import tempfile
 from pathlib import Path
 
-import uvicorn
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Query, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
-from emulens.adb_capture import capture_screenshot, get_device_info, list_devices
+from emulens.adb_capture import (
+    _safe_serial,
+    capture_screenshot,
+    get_device_info,
+    list_devices,
+)
 from emulens.ocr import get_ocr_engine
+from emulens.scheduler import get_scheduler
+from emulens.scheduler.operations import submit_batch, submit_device_ocr, submit_ocr
+from emulens.vision.text_locator import MODES, find_text
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
 app = FastAPI(
-    title="PaddleOCR Emulator Service",
-    version="0.1.0",
-    description="Local OCR service for Android emulator automation",
+    title="EmuLens Vision API",
+    version="1.0.0",
+    description="Local OCR, Android device capture and task API",
 )
+
+
+class ApiError(Exception):
+    def __init__(self, status_code: int, code: str, message: str) -> None:
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+
+
+class BatchRequest(BaseModel):
+    serials: list[str]
+
+
+class TaskRequest(BaseModel):
+    type: str
+    image_path: str | None = None
+    serial: str | None = None
+
+
+class VisionFindRequest(BaseModel):
+    image_path: str
+    keyword: str
+    mode: str = "contains"
+    ignore_case: bool = False
+    min_confidence: float | None = None
+    region: list[int] | None = None
+
+
+@app.exception_handler(ApiError)
+async def handle_api_error(request, exc: ApiError) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "schema_version": "1.0",
+            "status": "error",
+            "error": {"code": exc.code, "message": exc.message},
+        },
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(request, exc: RequestValidationError) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={
+            "schema_version": "1.0",
+            "status": "error",
+            "error": {"code": "INVALID_REQUEST", "message": str(exc)},
+        },
+    )
+
+
+def _raise_for(exc: Exception) -> None:
+    message = str(exc)
+    if isinstance(exc, FileNotFoundError):
+        raise ApiError(404, "IMAGE_NOT_FOUND", message) from exc
+    if isinstance(exc, ValueError):
+        raise ApiError(400, "INVALID_IMAGE", message) from exc
+    if "超时" in message:
+        raise ApiError(504, "ADB_TIMEOUT", message) from exc
+    if any(marker in message for marker in ("未连接", "未授权", "offline", "not found")):
+        raise ApiError(404, "DEVICE_OFFLINE", message) from exc
+    if "adb" in message.lower() or "ADB" in message:
+        raise ApiError(500, "ADB_ERROR", message) from exc
+    raise ApiError(500, "OCR_FAILED", message) from exc
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "paddleocr-emulator"}
+    return {"status": "ok", "service": "emulens"}
 
 
 @app.get("/devices")
@@ -28,7 +105,7 @@ def devices():
     try:
         return {"devices": list_devices()}
     except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        _raise_for(exc)
 
 
 @app.get("/devices/{serial}")
@@ -36,30 +113,37 @@ def device_info(serial: str):
     try:
         return get_device_info(serial)
     except RuntimeError as exc:
-        message = str(exc)
-        if any(marker in message for marker in ("未连接", "未授权", "offline", "not found")):
-            raise HTTPException(status_code=404, detail=message) from exc
-        raise HTTPException(status_code=500, detail=message) from exc
+        _raise_for(exc)
+
+
+@app.post("/devices/{serial}/capture")
+def capture_device(serial: str):
+    target = Path("output") / f"{_safe_serial(serial)}.png"
+    try:
+        path = capture_screenshot(serial, target)
+    except RuntimeError as exc:
+        _raise_for(exc)
+    return {"serial": serial, "status": "success", "path": str(path)}
 
 
 @app.post("/ocr")
 async def ocr_upload(file: UploadFile = File(...)):
     suffix = Path(file.filename or "upload.png").suffix or ".png"
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    if not content:
+        raise ApiError(400, "INVALID_REQUEST", "上传文件为空")
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise ApiError(413, "INVALID_REQUEST", "上传文件超过大小上限")
+
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp:
+        temp.write(content)
+        temp_path = Path(temp.name)
     try:
-        content = await file.read()
-        if not content:
-            raise HTTPException(status_code=400, detail="上传文件为空")
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp:
-            temp.write(content)
-            temp_path = Path(temp.name)
-        try:
-            return get_ocr_engine().predict(temp_path)
-        finally:
-            temp_path.unlink(missing_ok=True)
-    except HTTPException:
-        raise
+        return get_ocr_engine().predict(temp_path)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        _raise_for(exc)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 @app.post("/ocr/capture")
@@ -69,10 +153,90 @@ def ocr_capture(serial: str = Query(..., description="ADB serial，例如 emulat
         image_path = capture_screenshot(serial, target)
         return get_ocr_engine().predict(image_path, device={"serial": serial})
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        _raise_for(exc)
+
+
+@app.post("/ocr/batch")
+def ocr_batch(payload: BatchRequest):
+    if not payload.serials:
+        raise ApiError(400, "INVALID_REQUEST", "serials 不能为空")
+    try:
+        task_ids = submit_batch(get_scheduler(), payload.serials)
+    except RuntimeError as exc:
+        if "队列已满" in str(exc):
+            raise ApiError(503, "TASK_QUEUE_FULL", str(exc)) from exc
+        raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+    return {"status": "queued", "task_ids": task_ids}
+
+
+@app.post("/tasks")
+def create_task(payload: TaskRequest):
+    scheduler = get_scheduler()
+    if payload.type == "ocr_image":
+        if not payload.image_path:
+            raise ApiError(400, "INVALID_REQUEST", "ocr_image 需要 image_path")
+        task_id = submit_ocr(scheduler, payload.image_path)
+    elif payload.type == "device_ocr":
+        if not payload.serial:
+            raise ApiError(400, "INVALID_REQUEST", "device_ocr 需要 serial")
+        task_id = submit_device_ocr(scheduler, payload.serial)
+    else:
+        raise ApiError(400, "INVALID_REQUEST", f"未知任务类型：{payload.type}")
+    return {"status": "queued", "task_id": task_id}
+
+
+@app.get("/tasks/{task_id}")
+def task_status(task_id: str):
+    try:
+        return get_scheduler().get(task_id)
+    except KeyError as exc:
+        raise ApiError(404, "INVALID_REQUEST", str(exc)) from exc
+
+
+@app.get("/results/{task_id}")
+def task_result(task_id: str):
+    try:
+        task = get_scheduler().get(task_id)
+    except KeyError as exc:
+        raise ApiError(404, "INVALID_REQUEST", str(exc)) from exc
+
+    if task["status"] == "success":
+        return task["result"]
+    if task["status"] in ("queued", "running"):
+        return JSONResponse(
+            status_code=202,
+            content={"status": task["status"], "task_id": task_id},
+        )
+    raise ApiError(409, "TASK_FAILED", task["error"] or f"任务状态：{task['status']}")
+
+
+@app.post("/vision/find")
+def vision_find(payload: VisionFindRequest):
+    if payload.mode not in MODES:
+        raise ApiError(400, "INVALID_REQUEST", f"未知匹配模式：{payload.mode}")
+    if payload.region is not None and len(payload.region) != 4:
+        raise ApiError(400, "INVALID_REQUEST", "region 需要 [x, y, w, h]")
+
+    try:
+        result = get_ocr_engine().predict(
+            payload.image_path,
+            region=tuple(payload.region) if payload.region else None,
+        )
+        matches = find_text(
+            result["ocr"]["items"],
+            payload.keyword,
+            mode=payload.mode,
+            ignore_case=payload.ignore_case,
+            min_confidence=payload.min_confidence,
+        )
+    except Exception as exc:
+        _raise_for(exc)
+    return {"keyword": payload.keyword, "matches": matches}
 
 
 def main() -> None:
+    import uvicorn
+
     uvicorn.run("emulens.ocr_server:app", host="127.0.0.1", port=8000)
 
 

@@ -30,3 +30,182 @@ def test_device_info_offline_returns_404(monkeypatch) -> None:
     response = client.get("/devices/192.168.1.2:5555")
 
     assert response.status_code == 404
+
+def test_upload_too_large_returns_413(monkeypatch) -> None:
+    monkeypatch.setattr(server_module, "MAX_UPLOAD_BYTES", 4)
+
+    response = client.post("/ocr", files={"file": ("a.png", b"12345", "image/png")})
+
+    assert response.status_code == 413
+    body = response.json()
+    assert body["status"] == "error"
+    assert body["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_empty_upload_returns_400() -> None:
+    response = client.post("/ocr", files={"file": ("a.png", b"", "image/png")})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_capture_endpoint(monkeypatch, tmp_path) -> None:
+    target = tmp_path / "screen.png"
+    target.write_bytes(b"png")
+    monkeypatch.setattr(
+        server_module, "capture_screenshot", lambda serial, output: target
+    )
+
+    response = client.post("/devices/emulator-5554/capture")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "serial": "emulator-5554",
+        "status": "success",
+        "path": str(target),
+    }
+
+
+def test_batch_endpoint_returns_task_ids(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module, "submit_batch", lambda scheduler, serials: ["t1", "t2"]
+    )
+
+    response = client.post("/ocr/batch", json={"serials": ["a", "b"]})
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "queued", "task_ids": ["t1", "t2"]}
+
+
+def test_batch_endpoint_rejects_empty_serials() -> None:
+    response = client.post("/ocr/batch", json={"serials": []})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_task_submit_ocr_image(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module, "submit_ocr", lambda scheduler, image, device=None: "t-1"
+    )
+
+    response = client.post("/tasks", json={"type": "ocr_image", "image_path": "a.png"})
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "queued", "task_id": "t-1"}
+
+
+def test_task_submit_requires_fields() -> None:
+    response = client.post("/tasks", json={"type": "ocr_image"})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+class StubScheduler:
+    def __init__(self, task: dict | None) -> None:
+        self._task = task
+
+    def get(self, task_id: str) -> dict:
+        if self._task is None:
+            raise KeyError(f"任务不存在：{task_id}")
+        return self._task
+
+
+def test_task_status(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "get_scheduler",
+        lambda: StubScheduler({"task_id": "t", "status": "running"}),
+    )
+
+    response = client.get("/tasks/t")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "running"
+
+
+def test_task_status_not_found(monkeypatch) -> None:
+    monkeypatch.setattr(server_module, "get_scheduler", lambda: StubScheduler(None))
+
+    response = client.get("/tasks/nope")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_results_running_returns_202(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "get_scheduler",
+        lambda: StubScheduler({"task_id": "t", "status": "running"}),
+    )
+
+    response = client.get("/results/t")
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "running"
+
+
+def test_results_success_returns_result(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "get_scheduler",
+        lambda: StubScheduler({"status": "success", "result": {"x": 1}}),
+    )
+
+    response = client.get("/results/t")
+
+    assert response.status_code == 200
+    assert response.json() == {"x": 1}
+
+
+def test_results_failed_returns_409(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "get_scheduler",
+        lambda: StubScheduler({"status": "failed", "error": "boom"}),
+    )
+
+    response = client.get("/results/t")
+
+    assert response.status_code == 409
+    assert response.json()["error"] == {"code": "TASK_FAILED", "message": "boom"}
+
+
+def test_vision_find_endpoint(monkeypatch) -> None:
+    class FakeEngine:
+        def predict(self, image, region=None):
+            return {
+                "ocr": {
+                    "items": [
+                        {
+                            "text": "开始游戏",
+                            "confidence": 0.99,
+                            "bbox": [[0, 0], [10, 0], [10, 10], [0, 10]],
+                            "center": [5, 5],
+                        },
+                        {"text": "设置", "confidence": 0.9, "bbox": None, "center": None},
+                    ]
+                }
+            }
+
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: FakeEngine())
+
+    response = client.post("/vision/find", json={"image_path": "a.png", "keyword": "游戏"})
+
+    assert response.status_code == 200
+    assert response.json()["matches"][0]["text"] == "开始游戏"
+
+
+def test_vision_find_missing_image_returns_404(monkeypatch) -> None:
+    class FakeEngine:
+        def predict(self, image, region=None):
+            raise FileNotFoundError("图片不存在：a.png")
+
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: FakeEngine())
+
+    response = client.post("/vision/find", json={"image_path": "a.png", "keyword": "x"})
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "IMAGE_NOT_FOUND"

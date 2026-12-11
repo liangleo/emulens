@@ -206,7 +206,7 @@ EmuLens 不只是一个 OCR 工具，而是连接 Android 模拟器、视觉识�
 | GET | `/tasks/{task_id}` | 查询任务状态 |
 | GET | `/results/{task_id}` | 获取识别结果 |
 
-当前已实现：`GET /health`、`GET /devices`、`POST /ocr`、`POST /ocr/capture`；其余接口为 Milestone 4 目标。
+以上接口均已实现；请求/响应与错误码见 [docs/api.md](docs/api.md)。
 
 验收标准：
 
@@ -247,7 +247,7 @@ EmuLens 不只是一个 OCR 工具，而是连接 Android 模拟器、视觉识�
 | `find_text_coordinates` | 获取文字坐标 |
 | `get_task_status` | 查询任务状态 |
 
-当前已实现 `ocr_image`、`adb_list_devices`、`ocr_capture`；表中其他名称为目标命名，M6 前以现有名称为准。
+当前已实现（M6）：`list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`get_task_status`。
 
 验收标准：
 
@@ -336,6 +336,7 @@ emulens/
 │   └── emulens/
 │       ├── __init__.py
 │       ├── config.py
+│       ├── sdk.py
 │       │
 │       ├── core/
 │       │   ├── models.py
@@ -517,6 +518,7 @@ emulens/
 
 - 模型初始化（缓存命中）：约 1.2s，单独计入 `init_duration_ms`。
 - 单图 1536×1024：约 11.4s（不含初始化）。
+- 5 台设备批量截图+识别（单 worker，720×1280）：总计约 32.8s，平均 6.56s，P95 7.55s，失败率 0（`scripts/benchmark.py`）。
 - 据此，5 台设备串行识别约 57s。M3 必须先做基准测试，再决定 worker 数量与并发上限，不以固定吞吐量作为对外承诺。
 
 ---
@@ -850,23 +852,23 @@ EmuLens 是本地自动化开发工具，应明确以下安全边界：
 
 ## 第四批任务：Multi-Device OCR
 
-- [ ] 增加任务队列。
-- [ ] 增加并发控制。
-- [ ] 增加批量 OCR。
-- [ ] 增加任务状态管理。
-- [ ] 增加结果缓存（按基准测试决定）。
-- [ ] 完成五台设备并发测试。
-- [ ] 输出性能基准报告。
+- [x] 增加任务队列。
+- [x] 增加并发控制。
+- [x] 增加批量 OCR。
+- [x] 增加任务状态管理。
+- [ ] 增加结果缓存（按基准测试决定，当前未引入）。
+- [x] 完成五台设备并发测试。
+- [x] 输出性能基准报告。
 
 ## 第五批任务：API 与 MCP
 
 - [x] 建立 FastAPI 服务。
-- [x] 实现设备接口（当前仅列表）。
+- [x] 实现设备接口。
 - [x] 实现 OCR 接口。
-- [ ] 实现批量识别接口。
-- [ ] 实现异步任务接口。
+- [x] 实现批量识别接口。
+- [x] 实现异步任务接口。
 - [x] 建立 MCP Server。
-- [ ] 增加 Agent 接入示例。
+- [x] 增加 Agent 接入示例。
 
 ---
 
