@@ -16,10 +16,10 @@ uv run emulens-mcp                                 # MCP stdio 服务（.mcp.jso
 uv run python scripts/benchmark.py                 # 多设备批量 OCR 基准，写 output/benchmark.json
 uv run pytest                                      # 单元测试（mock 模型与 adb）
 EMULENS_RUN_OCR=1 uv run pytest -m integration    # 仅真实模型 OCR 冒烟测试
-uvx ruff check .                                   # lint（配置在 pyproject.toml）
+uv run ruff check .                                # lint（ruff 为 dev 依赖）
 ```
 
-测试用 `uv run pytest`，无 CI。远程仓库为 `origin`（github.com/liangleo/emulens），默认分支 `main`。不要为改动补建脚手架，除非明确要求。
+测试用 `uv run pytest`；CI 在 `.github/workflows/ci.yml`（ruff + pytest）。远程仓库为 `origin`（github.com/liangleo/emulens），默认分支 `main`。不要为改动补建脚手架，除非明确要求。
 
 ## 代码地图
 
@@ -47,7 +47,7 @@ uvx ruff check .                                   # lint（配置在 pyproject.
 2. **设计文档**：写入 `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`，经用户确认后实施。
 3. **计划**：多步骤任务使用 `superpowers:writing-plans`，计划写入 `docs/superpowers/plans/YYYY-MM-DD-<topic>.md`。
 4. **TDD**：先写失败测试，再写最小实现，绿色后重构；禁止先写实现后补测试。
-5. **验证**：`uv run pytest`；涉及 OCR 改动再加 `EMULENS_RUN_OCR=1 uv run pytest -m integration`；`uvx ruff check .`。
+5. **验证**：`uv run pytest`；涉及 OCR 改动再加 `EMULENS_RUN_OCR=1 uv run pytest -m integration`；`uv run ruff check .`。
 6. **提交**：全部验收通过后，统一同步设计文档并一次性提交。
 
 小改动（typo、纯文档、依赖升级）可跳过 1–3，仍须跑相应验证。

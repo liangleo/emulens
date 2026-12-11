@@ -823,9 +823,9 @@ EmuLens 是本地自动化开发工具，应明确以下安全边界：
 - [x] 完善 .gitignore。
 - [x] 建立 pytest 测试结构。
 - [x] 完成首次 GitHub Push。
-- [ ] 配置 GitHub Actions CI。
-- [ ] 增加 CONTRIBUTING / SECURITY / CHANGELOG / CODE_OF_CONDUCT。
-- [ ] 英文 README 与 README.zh-CN.md。
+- [x] 配置 GitHub Actions CI。
+- [x] 增加 CONTRIBUTING / SECURITY / CHANGELOG / CODE_OF_CONDUCT。
+- [x] 英文 README 与 README.zh-CN.md。
 
 ## 第二批任务：OCR Core
 
