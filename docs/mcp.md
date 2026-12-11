@@ -19,6 +19,27 @@
 
 手动运行：`uv run emulens-mcp`（stdio）。当前仅本机，无网络端口与鉴权。
 
+## 首次接入
+
+前置条件：
+
+- `adb` 在 `PATH` 中，且模拟器已启动（`adb devices` 能看到设备）。
+- 已执行 `uv sync`；`.mcp.json` 由 harness 启动时读取，修改后需重启 harness/编辑器。
+- 流程文件默认放 `flows/`（不提交），格式与示例见 [flows.md](flows.md) 和 `examples/flows/`。
+
+连接后按以下顺序验证（Claude Code 中工具名为 `mcp__emulens__*`）：
+
+```text
+list_devices → get_device_info(serial) → capture_screen(serial) → ocr_image(path)
+```
+
+- `list_devices` 返回空说明 adb 或模拟器未就绪，先解决设备连接。
+- 后续所有设备操作都要带 `serial`，不要假设默认设备。
+- 首次 OCR 会加载模型，耗时明显偏长，属正常现象。
+- 工具未出现时，先手动运行 `uv run emulens-mcp` 确认服务能启动。
+
+Agent 首次握手时还会收到服务内置的 `instructions`（同一份要点），无需额外提示。
+
 ## 工具
 
 | Tool | 参数 | 返回 |
@@ -55,6 +76,6 @@ list_flows → read_flow → write_flow → run_flow（Agent 维护并执行测�
 
 Claude Code 中可直接说：「用 emulens 找到当前模拟器屏幕上『开始游戏』的坐标」——Agent 会依次调用 `list_devices`、`ocr_device`/`capture_screen`、`find_text_coordinates`。
 
-也可以直接说：「点击屏幕上的『开始游戏』」——Agent 调用 `tap_text`，一步完成截图、识别、定位与点击；未找到时返回 `TEXT_NOT_FOUND` 错误。
+也可以直接说：「点击屏幕上的『开始游戏』」——Agent 调用 `tap_text`，一步完成截图、识别、定位与点击；未找到时返回工具错误，消息以「未找到文本：」开头（HTTP API 对应 `TEXT_NOT_FOUND`），可改用 `mode="fuzzy"` 或 `ignore_case=True` 重试。
 
 流程（测试套件）相关：「给 starwars 建一个进房流程」——Agent 用 `write_flow` 写入 `flows/starwars/*.yaml`（自动校验）、`run_flow` 执行并返回每步报告。格式见 [flows.md](flows.md)。

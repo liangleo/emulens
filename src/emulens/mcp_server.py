@@ -23,7 +23,22 @@ from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch
 from emulens.vision.text_locator import find_text as locate_text
 
-mcp = FastMCP("emulens")
+mcp = FastMCP(
+    "emulens",
+    instructions=(
+        "EmuLens 使用本机 ADB 操作 Android 模拟器，界面文字为中文。\n"
+        "首次使用先调用 list_devices 获取 serial（如 emulator-5554），"
+        "后续设备操作都要传该 serial。\n"
+        "单次定位或点击优先用 tap_text(serial, keyword)，一步完成截图、识别、定位与点击；"
+        "需要坐标时先 capture_screen 拿到图片路径，再 find_text_coordinates(path, keyword)。\n"
+        "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
+        "run_flow 执行并返回每步报告。\n"
+        "ocr_batch 提交后台任务后，用 get_task_status 轮询。\n"
+        "注意：首次 OCR 会加载模型，可能很慢，属正常；"
+        "tap_text 未找到文本时返回工具错误（消息以「未找到文本：」开头），"
+        "可改用 mode=\"fuzzy\" 或 ignore_case=True 重试。"
+    ),
+)
 
 
 def _predict(image: str | Path, device: dict[str, str] | None = None) -> dict:
