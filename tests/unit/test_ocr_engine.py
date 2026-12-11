@@ -45,7 +45,16 @@ def image(tmp_path: Path) -> Path:
 def test_predict_returns_roadmap_schema(image: Path) -> None:
     result = OCREngine(FakeProvider()).predict(image)
 
-    assert set(result) == {"task_id", "device", "image", "ocr", "status", "created_at"}
+    assert set(result) == {
+        "schema_version",
+        "task_id",
+        "device",
+        "image",
+        "ocr",
+        "status",
+        "created_at",
+    }
+    assert result["schema_version"] == "1.0"
     assert result["status"] == "success"
     assert result["task_id"].startswith("task-")
     assert result["device"] is None

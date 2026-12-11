@@ -59,6 +59,7 @@ class OCREngine:
         payload_items = [self._item_to_dict(item, scale) for item in items]
 
         return {
+            "schema_version": "1.0",
             "task_id": task_id or f"task-{uuid4().hex[:12]}",
             "device": device,
             "image": {"width": int(width), "height": int(height), "path": str(image_path)},
