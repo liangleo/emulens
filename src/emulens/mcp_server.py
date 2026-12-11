@@ -47,8 +47,13 @@ mcp = FastMCP(
 )
 
 
-def _predict(image: str | Path, device: dict[str, str] | None = None) -> dict:
-    return get_ocr_engine().predict(image, device=device)
+def _predict(
+    image: str | Path,
+    device: dict[str, str] | None = None,
+    *,
+    region: tuple[int, int, int, int] | None = None,
+) -> dict:
+    return get_ocr_engine().predict(image, device=device, region=region)
 
 
 def _region(region: list[int] | None) -> tuple[int, int, int, int] | None:
@@ -96,10 +101,15 @@ def ocr_image(path: str) -> dict:
 
 
 @mcp.tool()
-def ocr_device(serial: str) -> dict:
-    """截取指定设备屏幕并识别文字。"""
+def ocr_device(serial: str, region: list[int] | None = None) -> dict:
+    """截取指定设备屏幕并识别文字；region=[x, y, w, h] 限定识别区域。"""
+    parsed_region = _region(region)
     target = Path("output") / f"{_safe_serial(serial)}.png"
-    return _predict(capture_screenshot(serial, target), device={"serial": serial})
+    return _predict(
+        capture_screenshot(serial, target),
+        device={"serial": serial},
+        region=parsed_region,
+    )
 
 
 @mcp.tool()

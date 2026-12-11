@@ -204,3 +204,15 @@ def test_launch_app_delegates(monkeypatch) -> None:
     assert EmuLens().launch_app("emulator-5554", "com.example.app")["package"] == (
         "com.example.app"
     )
+
+
+def test_ocr_device_passes_region(engine, monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(
+        sdk_module, "capture_screenshot", lambda serial, output: Path(output)
+    )
+
+    EmuLens().ocr_device(
+        "192.168.1.2:5555", output_dir=tmp_path, region=[0, 0, 10, 10]
+    )
+
+    assert engine.calls[0][2] == (0, 0, 10, 10)

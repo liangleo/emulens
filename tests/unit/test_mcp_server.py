@@ -256,3 +256,27 @@ def test_launch_app_tool_delegates(monkeypatch) -> None:
     assert server_module.launch_app("emulator-5554", "com.example.app")["package"] == (
         "com.example.app"
     )
+
+
+def test_ocr_device_passes_region(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    engine = _RegionEngine()
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: engine)
+    monkeypatch.setattr(
+        server_module, "capture_screenshot", lambda serial, target: target
+    )
+
+    result = server_module.ocr_device("emulator-5554", region=[0, 0, 100, 50])
+
+    assert engine.regions == [(0, 0, 100, 50)]
+    assert result["ocr"]["items"][0]["text"] == "游戏"
+
+
+def test_ocr_device_rejects_bad_region() -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+
+    with pytest.raises(ValueError, match="region 需要"):
+        server_module.ocr_device("emulator-5554", region=[0, 0, 100])

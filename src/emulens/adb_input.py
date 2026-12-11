@@ -84,6 +84,10 @@ def swipe(
     timeout: int = 10,
 ) -> dict[str, Any]:
     """Swipe from (x1, y1) to (x2, y2) over duration_ms."""
+    if min(x1, y1, x2, y2) < 0:
+        raise ValueError(f"坐标必须为非负整数：({x1}, {y1}) → ({x2}, {y2})")
+    if duration_ms < 0:
+        raise ValueError(f"duration_ms 不能为负数：{duration_ms}")
     _run_adb(
         "-s",
         serial,
@@ -161,6 +165,8 @@ def _has_adb_keyboard(serial: str, timeout: int) -> bool:
 def keyevent(serial: str, key: str | int, *, timeout: int = 10) -> dict[str, Any]:
     """Send an Android key event by name (back/home/enter...) or code."""
     code = _KEYCODES.get(str(key).lower(), str(key))
+    if not (code.isdigit() or code.startswith("KEYCODE_")):
+        raise ValueError(f"未知按键：{key}")
     _run_adb("-s", serial, "shell", "input", "keyevent", code, timeout=timeout)
     return {"serial": serial, "key": code, "status": "success"}
 

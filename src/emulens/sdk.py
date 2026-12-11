@@ -50,10 +50,20 @@ class EmuLens:
             region=tuple(region) if region else None,
         )
 
-    def ocr_device(self, serial: str, *, output_dir: str | Path | None = None) -> dict[str, Any]:
+    def ocr_device(
+        self,
+        serial: str,
+        *,
+        output_dir: str | Path | None = None,
+        region: list[int] | None = None,
+    ) -> dict[str, Any]:
         target = Path(output_dir or self._output_dir) / f"{_safe_serial(serial)}.png"
         path = capture_screenshot(serial, target)
-        return get_ocr_engine().predict(path, device={"serial": serial})
+        return get_ocr_engine().predict(
+            path,
+            device={"serial": serial},
+            region=tuple(region) if region else None,
+        )
 
     def find_text(
         self,

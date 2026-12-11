@@ -131,6 +131,8 @@ def _raise_for(exc: Exception) -> None:
     message = str(exc)
     if "未找到文本" in message:
         raise ApiError(404, "TEXT_NOT_FOUND", message) from exc
+    if "ADBKeyboard" in message:
+        raise ApiError(400, "ADBKEYBOARD_REQUIRED", message) from exc
     if isinstance(exc, FileNotFoundError):
         raise ApiError(404, "IMAGE_NOT_FOUND", message) from exc
     if isinstance(exc, ValueError):
@@ -142,6 +144,19 @@ def _raise_for(exc: Exception) -> None:
     if "adb" in message.lower() or "ADB" in message:
         raise ApiError(500, "ADB_ERROR", message) from exc
     raise ApiError(500, "OCR_FAILED", message) from exc
+
+
+def _parse_region(region: str | None) -> tuple[int, int, int, int] | None:
+    if region is None:
+        return None
+    parts = region.split(",")
+    if len(parts) != 4:
+        raise ApiError(400, "INVALID_REQUEST", "region 需要 x,y,w,h")
+    try:
+        values = tuple(int(part) for part in parts)
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_REQUEST", "region 需要 4 个整数") from exc
+    return values  # type: ignore[return-value]
 
 
 @app.get("/health")
@@ -285,11 +300,19 @@ async def ocr_upload(file: UploadFile = File(...)):
 
 
 @app.post("/ocr/capture")
-def ocr_capture(serial: str = Query(..., description="ADB serial，例如 emulator-5554")):
-    target = Path("output") / f"{serial.replace(':', '_')}_capture.png"
+def ocr_capture(
+    serial: str = Query(..., description="ADB serial，例如 emulator-5554"),
+    region: str | None = Query(None, description="识别区域 x,y,w,h"),
+):
+    parsed_region = _parse_region(region)
+    target = Path("output") / f"{_safe_serial(serial)}_capture.png"
     try:
         image_path = capture_screenshot(serial, target)
-        return get_ocr_engine().predict(image_path, device={"serial": serial})
+        return get_ocr_engine().predict(
+            image_path,
+            device={"serial": serial},
+            region=parsed_region,
+        )
     except Exception as exc:
         _raise_for(exc)
 

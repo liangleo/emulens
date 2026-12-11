@@ -9,11 +9,19 @@ All notable changes to this project are documented here. The format follows [Kee
 - MCP server sends onboarding `instructions` on connect; `docs/mcp.md` documents prerequisites and a first-use verification chain.
 - `swipe`, `type_text` and `keyevent` are exposed over HTTP (`/devices/{serial}/swipe`, `/type_text`, `/keyevent`), MCP (`swipe`, `type_text`, `keyevent`) and the SDK (`EmuLens.swipe`, `type_text`, `keyevent`).
 - `region` support in MCP `find_text`, `find_text_coordinates`, `tap_text` and in SDK `ocr_image`, `find_text`, `find_text_coordinates`.
+- `ocr_device` / `/ocr/capture` accept `region`: MCP `ocr_device(serial, region?)`, HTTP `?region=x,y,w,h`, SDK `EmuLens.ocr_device(..., region=...)`.
+- Real-device input integration tests gated by `EMULENS_RUN_ADB=1` (optional `EMULENS_ADB_SERIAL`), covering `keyevent`, `launch_app`, `swipe`, `type_text` (ASCII and non-ASCII) and `clear_text`.
 - `clear_text` and `launch_app` are exposed over HTTP (`/devices/{serial}/clear_text`, `/launch_app`), MCP (`clear_text`, `launch_app`) and the SDK (`EmuLens.clear_text`, `launch_app`).
 
 ### Changed
 
 - FastAPI metadata reads the version from the installed package instead of a hardcoded string.
+
+### Fixed
+
+- Non-ASCII input without ADBKeyboard returns `400 ADBKEYBOARD_REQUIRED` instead of `500 ADB_ERROR`.
+- `/ocr/capture` sanitizes the serial before building the output filename.
+- `swipe` rejects negative coordinates and `keyevent` rejects unknown key names.
 
 ## [1.0.1] - 2026-12-11
 

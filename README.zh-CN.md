@@ -100,7 +100,7 @@ uv run emulens-server
 - `POST /devices/{serial}/clear_text`：光标移到末尾并删除 `count` 个字符
 - `POST /devices/{serial}/launch_app`：按包名启动 App
 - `POST /ocr`：上传图片进行 OCR（multipart 字段名 `file`）
-- `POST /ocr/capture`：指定 `serial`，先截图再识别
+- `POST /ocr/capture`：指定 `serial`，先截图再识别；可选 `region=x,y,w,h`
 - `POST /ocr/batch`：批量提交设备识别任务
 - `POST /tasks`、`GET /tasks/{task_id}`、`GET /results/{task_id}`：异步任务
 
@@ -172,6 +172,7 @@ print(client.find_text_coordinates("tests/fixtures/test.png", "怪物图鉴"))
 uv run pytest                            # 单元测试（mock 模型与 adb，秒级）
 EMULENS_RUN_OCR=1 uv run pytest          # 含真实模型 OCR 冒烟测试
 EMULENS_RUN_OCR=1 uv run pytest -m integration  # 只跑真实模型测试
+EMULENS_RUN_ADB=1 uv run pytest -m integration  # 只跑真机输入动作测试（需在线设备）
 ```
 
 样例图位于 `tests/fixtures/test.png`。

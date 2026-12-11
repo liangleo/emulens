@@ -18,6 +18,7 @@ uv run emulens-mcp                                 # MCP stdio 服务（.mcp.jso
 uv run python scripts/benchmark.py                 # 多设备批量 OCR 基准，写 output/benchmark.json
 uv run pytest                                      # 单元测试（mock 模型与 adb）
 EMULENS_RUN_OCR=1 uv run pytest -m integration    # 仅真实模型 OCR 冒烟测试
+EMULENS_RUN_ADB=1 uv run pytest -m integration    # 仅真机输入动作冒烟测试（需在线设备）
 uv run ruff check .                                # lint（ruff 为 dev 依赖）
 ```
 
@@ -40,7 +41,7 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - `examples/` — SDK 与 HTTP 客户端示例。
 - `scripts/benchmark.py` — 5 设备批量 OCR 基准，输出 `output/benchmark.json`。
 - `src/emulens/image_processor.py` — OpenCV 读图/降采样/保存，OCR 主流程已用于获取尺寸与超大图预处理。
-- `tests/` — `unit/` 为 mock 单元测试；`integration/` 需 `EMULENS_RUN_OCR=1`；`fixtures/test.png` 为样例图。
+- `tests/` — `unit/` 为 mock 单元测试；`integration/` 按需设置 `EMULENS_RUN_OCR=1`（OCR）或 `EMULENS_RUN_ADB=1`（真机输入）；`fixtures/test.png` 为样例图。
 - `docs/architecture.md` — 分层、模块边界、数据流、并发模型与扩展点；`docs/installation.md`、`docs/troubleshooting.md` 为安装与排障；`docs/flows.md` 为 YAML 流程格式与动作。
 
 ## 开发流程（superpowers）

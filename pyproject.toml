@@ -35,7 +35,7 @@ packages = ["src/emulens"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["integration: 使用真实 PaddleOCR 模型的慢速测试"]
+markers = ["integration: 依赖真实 OCR 模型或 ADB 设备的慢速测试"]
 
 [tool.ruff]
 line-length = 100

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 import emulens.ocr_server as server_module
@@ -413,3 +415,83 @@ def test_launch_app_empty_package_returns_400(monkeypatch) -> None:
 
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+class _CaptureEngine:
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+
+    def predict(self, image, device=None, region=None) -> dict:
+        self.calls.append({"image": str(image), "device": device, "region": region})
+        return {"ocr": {"items": []}}
+
+
+def test_ocr_capture_passes_region(monkeypatch) -> None:
+    engine = _CaptureEngine()
+    monkeypatch.setattr(
+        server_module, "capture_screenshot", lambda serial, target: target
+    )
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: engine)
+
+    response = client.post("/ocr/capture?serial=emulator-5554&region=0,0,100,50")
+
+    assert response.status_code == 200
+    assert engine.calls[0]["region"] == (0, 0, 100, 50)
+    assert engine.calls[0]["device"] == {"serial": "emulator-5554"}
+
+
+def test_ocr_capture_without_region_passes_none(monkeypatch) -> None:
+    engine = _CaptureEngine()
+    monkeypatch.setattr(
+        server_module, "capture_screenshot", lambda serial, target: target
+    )
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: engine)
+
+    client.post("/ocr/capture?serial=emulator-5554")
+
+    assert engine.calls[0]["region"] is None
+
+
+def test_ocr_capture_rejects_bad_region() -> None:
+    response = client.post("/ocr/capture?serial=emulator-5554&region=0,0,100")
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_ocr_capture_rejects_non_integer_region() -> None:
+    response = client.post("/ocr/capture?serial=emulator-5554&region=a,b,c,d")
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_type_text_missing_adbkeyboard_returns_400(monkeypatch) -> None:
+    def missing(serial: str, text: str) -> dict:
+        raise RuntimeError(
+            "输入非 ASCII 文本需要安装并启用 ADBKeyboard："
+            "APK 见 examples/ime/，运行 scripts/setup-adbkeyboard.sh <serial>"
+        )
+
+    monkeypatch.setattr(server_module, "type_text", missing)
+
+    response = client.post("/devices/emulator-5554/type_text", json={"text": "中文"})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "ADBKEYBOARD_REQUIRED"
+
+
+def test_ocr_capture_sanitizes_serial(monkeypatch) -> None:
+    captured: dict = {}
+
+    def fake_capture(serial: str, target):
+        captured["target"] = Path(target)
+        return target
+
+    monkeypatch.setattr(server_module, "capture_screenshot", fake_capture)
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: _CaptureEngine())
+
+    client.post("/ocr/capture?serial=../evil")
+
+    assert captured["target"].parent == Path("output")
+    assert "/" not in captured["target"].name

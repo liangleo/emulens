@@ -93,7 +93,7 @@ Endpoints:
 - `POST /devices/{serial}/clear_text` — move the cursor to the end and delete `count` characters
 - `POST /devices/{serial}/launch_app` — launch an app by package name
 - `POST /ocr` — upload an image for OCR (multipart field `file`)
-- `POST /ocr/capture?serial=` — capture then OCR
+- `POST /ocr/capture?serial=&region=` — capture then OCR (optional `region=x,y,w,h`)
 - `POST /ocr/batch` — submit batch device OCR tasks
 - `POST /tasks`, `GET /tasks/{task_id}`, `GET /results/{task_id}` — asynchronous tasks
 
@@ -163,6 +163,7 @@ More examples in `examples/`.
 uv run pytest                            # unit tests (mocked model and adb, sub-second)
 EMULENS_RUN_OCR=1 uv run pytest          # include the real-model OCR smoke test
 EMULENS_RUN_OCR=1 uv run pytest -m integration  # real-model tests only
+EMULENS_RUN_ADB=1 uv run pytest -m integration  # real-device input tests (online device required)
 ```
 
 The sample image lives at `tests/fixtures/test.png`.

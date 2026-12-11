@@ -62,7 +62,7 @@
 | POST | `/devices/{serial}/clear_text` | 光标移到末尾并删除 `count` 个字符 |
 | POST | `/devices/{serial}/launch_app` | 按包名启动 App |
 | POST | `/ocr` | 上传图片识别（multipart，字段 `file`） |
-| POST | `/ocr/capture?serial=` | 截图并识别 |
+| POST | `/ocr/capture?serial=&region=` | 截图并识别；`region=x,y,w,h` 可选 |
 | POST | `/ocr/batch` | 批量提交设备识别任务 |
 | POST | `/tasks` | 提交单个异步任务 |
 | GET | `/tasks/{task_id}` | 任务状态 |
@@ -243,7 +243,7 @@ curl -s -X POST -H "Content-Type: application/json" \
 }
 ```
 
-坐标单位是设备屏幕像素。错误：`400 INVALID_REQUEST`、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+坐标单位是设备屏幕像素。错误：`400 INVALID_REQUEST`（坐标为负或 `duration_ms` 为负）、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
 
 ## POST /devices/{serial}/type_text
 
@@ -265,7 +265,7 @@ curl -s -X POST -H "Content-Type: application/json" \
 {"serial": "127.0.0.1:5561", "text": "hello", "input": "input", "status": "success"}
 ```
 
-ASCII 走 `input text`，非 ASCII 走 ADBKeyboard（`input` 返回 `adbkeyboard`；未启用时返回 `400`）。错误：`400 INVALID_REQUEST`（文本为空或非 ASCII 未启用 ADBKeyboard）、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+ASCII 走 `input text`，非 ASCII 走 ADBKeyboard（`input` 返回 `adbkeyboard`）。错误：`400 INVALID_REQUEST`（文本为空）、`400 ADBKEYBOARD_REQUIRED`（非 ASCII 未启用 ADBKeyboard）、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
 
 ## POST /devices/{serial}/keyevent
 
@@ -287,7 +287,7 @@ curl -s -X POST -H "Content-Type: application/json" \
 {"serial": "127.0.0.1:5561", "key": "KEYCODE_BACK", "status": "success"}
 ```
 
-支持 `back`、`home`、`enter`、`menu`、`tab`；其他值原样作为 keycode 传入。错误：`400 INVALID_REQUEST`、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+支持 `back`、`home`、`enter`、`menu`、`tab`，或 `KEYCODE_*`、数字 keycode；未知值返回 `400 INVALID_REQUEST`。错误：`400 INVALID_REQUEST`、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
 
 ## POST /devices/{serial}/clear_text
 
@@ -566,5 +566,6 @@ curl -s -X POST -H "Content-Type: application/json" \
 | `TASK_QUEUE_FULL` | 503 | 任务队列已满 |
 | `TASK_FAILED` | 409 | 任务执行失败 |
 | `TEXT_NOT_FOUND` | 404 | 未找到可点击的文本 |
+| `ADBKEYBOARD_REQUIRED` | 400 | 输入非 ASCII 文本但未启用 ADBKeyboard |
 
 完整客户端示例见 [examples/api_client.py](../examples/api_client.py)；MCP 工具见 [mcp.md](mcp.md)。

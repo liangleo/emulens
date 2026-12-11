@@ -307,3 +307,28 @@ def test_clear_text_sends_end_then_deletes(monkeypatch) -> None:
         ("-s", "emulator-5554", "shell", "input", "keyevent", "KEYCODE_DEL"),
         ("-s", "emulator-5554", "shell", "input", "keyevent", "KEYCODE_DEL"),
     ]
+
+def test_swipe_rejects_negative_coordinates(monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(input_module, "_run_adb", lambda *args, **kwargs: calls.append(args))
+
+    with pytest.raises(ValueError, match="坐标"):
+        swipe("emulator-5554", -1, 0, 10, 10)
+
+    assert calls == []
+
+
+def test_keyevent_rejects_unknown_key(monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(input_module, "_run_adb", lambda *args, **kwargs: calls.append(args))
+
+    with pytest.raises(ValueError, match="未知按键"):
+        keyevent("emulator-5554", "not-a-key")
+
+    assert calls == []
+
+
+def test_keyevent_accepts_numeric_code(monkeypatch) -> None:
+    monkeypatch.setattr(input_module, "_run_adb", lambda *args, **kwargs: _completed())
+
+    assert keyevent("emulator-5554", 4)["key"] == "4"
