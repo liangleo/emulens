@@ -64,7 +64,8 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 ## 陷阱
 
 - PaddleOCR 3.x API 用 `predict()` 和结果对象的 `.json`，不是 2.x 的 `.ocr()` / 返回列表。归一化在 `PaddleOCRProvider`，改解析逻辑时保持标准结果 schema。
-- 超过 1920px 的图片会先降采样再 OCR，`bbox`/`center` 会按比例映射回原图坐标；临时文件在 `finally` 中删除。
+- 默认超过 1920px 的图片会先降采样再 OCR（`EMULENS_MAX_IMAGE_SIZE` 可配，`0` 关闭），`bbox`/`center` 会按比例映射回原图坐标；临时文件在 `finally` 中删除。
+- OCR Provider 由 `EMULENS_OCR_PROVIDER` 选择（默认 `paddleocr`，通过 `emulens.ocr.providers.create_provider` 注册表创建）。
 - 首次识别会触发模型下载/初始化，可能很慢；这是懒加载，不是 bug。
 - 模型目录仅在设置了 `PADDLE_OCR_DET_MODEL_DIR` / `PADDLE_OCR_REC_MODEL_DIR` 且目录完整时才传入，否则走 PaddleX 默认缓存（`~/.paddlex/official_models/`）。
 - `adb` 必须在 `PATH` 中；单进程 CPU 推理是当前基线，不要假设并发安全（引擎单例有锁，但推理本身串行）。

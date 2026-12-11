@@ -162,3 +162,4 @@ EMULENS_RUN_OCR=1 uv run pytest -m integration  # 只跑真实模型测试
 - 首次调用 OCR 可能较慢，因为需要初始化模型。
 - ADB 命令通过 `subprocess` 调用；请确保 `adb` 已在 `PATH` 中。
 - 当前是单进程、CPU 推理的基础版本。多模拟器并行时建议先测量单实例吞吐量，再决定是否启用多进程/队列。
+- 配置（Provider、降采样阈值、模型目录）见 [docs/configuration.md](docs/configuration.md)。

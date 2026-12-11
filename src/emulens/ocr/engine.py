@@ -9,16 +9,27 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from emulens.config import load_settings
 from emulens.image_processor import load_image, resize_if_needed, save_image
+from emulens.ocr.providers import create_provider
 from emulens.ocr.providers.base import OCRProvider, TextItem
-from emulens.ocr.providers.paddleocr_provider import PaddleOCRProvider
 
 
 class OCREngine:
     """Runs a pluggable OCR provider and returns the standardized EmuLens result."""
 
-    def __init__(self, provider: OCRProvider | None = None) -> None:
-        self._provider = provider if provider is not None else PaddleOCRProvider()
+    def __init__(
+        self,
+        provider: OCRProvider | None = None,
+        max_image_size: int | None = None,
+    ) -> None:
+        settings = load_settings()
+        self._provider = (
+            provider if provider is not None else create_provider(settings.ocr_provider)
+        )
+        self._max_image_size = (
+            settings.max_image_size if max_image_size is None else max_image_size
+        )
 
     def predict(
         self,
@@ -38,7 +49,7 @@ class OCREngine:
         if region is not None:
             x, y, width, height = self._validate_region(region, original.shape)
             crop = original[y : y + height, x : x + width]
-            resized = resize_if_needed(crop)
+            resized = self._resize(crop)
             scale = resized.shape[1] / crop.shape[1]
             work_path, scale = self._write_temp(resized, scale)
             offset = (x, y)
@@ -84,13 +95,17 @@ class OCREngine:
             "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         }
 
-    @staticmethod
-    def _prepare(image: Any, source: Path) -> tuple[Path, float]:
+    def _prepare(self, image: Any, source: Path) -> tuple[Path, float]:
         """Downscale oversized images; return the OCR path and its scale factor."""
-        resized = resize_if_needed(image)
+        resized = self._resize(image)
         if resized is image:
             return source, 1.0
         return OCREngine._write_temp(resized, resized.shape[1] / image.shape[1])
+
+    def _resize(self, image: Any) -> Any:
+        if self._max_image_size <= 0:
+            return image
+        return resize_if_needed(image, self._max_image_size, self._max_image_size)
 
     @staticmethod
     def _write_temp(image: Any, scale: float) -> tuple[Path, float]:

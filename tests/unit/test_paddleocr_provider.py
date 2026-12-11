@@ -102,3 +102,15 @@ def test_recognize_reuses_single_model_instance(fake_model, tmp_path: Path) -> N
 
     assert len(fake_model) == 1
     assert fake_model[0].calls == [str(tmp_path / "a.png"), str(tmp_path / "b.png")]
+
+def test_create_provider_returns_paddleocr() -> None:
+    from emulens.ocr.providers import create_provider
+
+    assert isinstance(create_provider("paddleocr"), PaddleOCRProvider)
+
+
+def test_create_provider_rejects_unknown_name() -> None:
+    from emulens.ocr.providers import create_provider
+
+    with pytest.raises(ValueError, match="paddleocr"):
+        create_provider("nope")

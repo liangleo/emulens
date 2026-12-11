@@ -15,6 +15,13 @@
 
 未设置时使用 PaddleX 默认缓存 `~/.paddlex/official_models/`。项目 `models/` 仅存放可选本地模型，已被 gitignore（保留 `.gitkeep`）。
 
+## OCR 行为
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `EMULENS_OCR_PROVIDER` | `paddleocr` | OCR Provider；当前仅支持 `paddleocr`，未知值启动时报错 |
+| `EMULENS_MAX_IMAGE_SIZE` | `1920` | 降采样上限（宽/高较长边）；`0` 关闭降采样 |
+
 ## 输出
 
 | 路径 | 内容 |
@@ -28,7 +35,7 @@
 - API 上传上限：`MAX_UPLOAD_BYTES = 20MB`。
 - ADB 默认超时：列表/信息 20s，截图 30s。
 - 调度器默认：单 worker、队列上限 100；队列满时拒绝提交。
-- 区域 OCR 降采样阈值：1920px（仅缩小不放大）。
+- 区域 OCR 降采样阈值：与 `EMULENS_MAX_IMAGE_SIZE` 一致（默认 1920px，仅缩小不放大）。
 - 服务默认监听 `127.0.0.1:8000`，仅本机。
 
 ## 测试开关

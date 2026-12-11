@@ -152,3 +152,30 @@ def test_invalid_region_raises(tmp_path: Path, region) -> None:
 
     with pytest.raises(ValueError):
         OCREngine(FakeProvider()).predict(image, region=region)
+
+
+def test_custom_max_size_downscales(tmp_path: Path) -> None:
+    image = _write_image(tmp_path / "screen.png", 200, 100)
+    item = TextItem("x", 0.9, [[0, 0], [10, 0], [10, 10], [0, 10]])
+    provider = FakeProvider([item])
+
+    result = OCREngine(provider, max_image_size=100).predict(image)
+
+    assert provider.shapes[0] == (50, 100, 3)
+    assert result["ocr"]["items"][0]["bbox"] == [[0, 0], [20, 0], [20, 20], [0, 20]]
+
+
+def test_zero_max_size_disables_downscaling(tmp_path: Path) -> None:
+    image = _write_image(tmp_path / "screen.png", 200, 100)
+    provider = FakeProvider()
+
+    OCREngine(provider, max_image_size=0).predict(image)
+
+    assert provider.paths[0] == image
+
+
+def test_unknown_provider_from_env_raises(monkeypatch) -> None:
+    monkeypatch.setenv("EMULENS_OCR_PROVIDER", "nope")
+
+    with pytest.raises(ValueError, match="未知 OCR Provider"):
+        OCREngine()

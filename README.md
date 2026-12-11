@@ -153,3 +153,4 @@ The sample image lives at `tests/fixtures/test.png`.
 - The first OCR call can be slow while models initialize.
 - ADB commands are executed via `subprocess`; make sure `adb` is on `PATH`.
 - The current baseline is a single-process, CPU-inference tool. Measure single-instance throughput before enabling multiple processes or workers.
+- Configuration (provider, downscaling limit, model directories): [docs/configuration.md](docs/configuration.md).
