@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+import json
+import os
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import cv2
 
@@ -93,3 +96,149 @@ def find_match(
     if not candidates:
         return None
     return min(candidates, key=lambda item: (item[0], item[1]))[2]
+
+
+def _threshold(screens: dict[str, Any], key: str, default: int) -> int:
+    value = screens.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 64:
+        raise ValueError(f"screens.{key} 需要 0..64 的整数")
+    return value
+
+
+def _filter_region(
+    items: list[dict],
+    region: tuple[int, int, int, int],
+) -> list[dict]:
+    x, y, width, height = region
+    kept = []
+    for item in items:
+        center = item.get("center")
+        if not center or len(center) != 2:
+            continue
+        center_x, center_y = center
+        if x <= center_x < x + width and y <= center_y < y + height:
+            kept.append(item)
+    return kept
+
+
+class ScreenCache:
+    """Match screenshots to reference images and reuse their OCR results."""
+
+    def __init__(
+        self,
+        references: list[ScreenReference],
+        *,
+        match_distance: int = 20,
+        band_distance: int = 12,
+    ) -> None:
+        self.references = references
+        self.match_distance = match_distance
+        self.band_distance = band_distance
+        self.hits = 0
+        self.misses = 0
+
+    @classmethod
+    def from_config(cls, screens: Any, base_dir: Path) -> ScreenCache | None:
+        if screens is None:
+            return None
+        if not isinstance(screens, dict):
+            raise ValueError("screens 必须是映射")
+        directory_value = screens.get("dir", "screens")
+        if not isinstance(directory_value, str) or not directory_value:
+            raise ValueError("screens.dir 必须是非空字符串")
+        directory = Path(directory_value)
+        if not directory.is_absolute():
+            directory = base_dir / directory
+        match_distance = _threshold(screens, "match_distance", 20)
+        band_distance = _threshold(screens, "band_distance", 12)
+        if not directory.is_dir():
+            return None
+        references = load_references(directory)
+        if not references:
+            return None
+        return cls(
+            references,
+            match_distance=match_distance,
+            band_distance=band_distance,
+        )
+
+    def lookup(
+        self,
+        image: str | Path,
+        *,
+        ocr_items: Callable[[Path], list[dict]],
+        region: tuple[int, int, int, int] | None = None,
+    ) -> tuple[list[dict] | None, str | None]:
+        full_hash, band_hash, width, height = fingerprint(image)
+        reference = find_match(
+            self.references,
+            full_hash,
+            band_hash,
+            width,
+            height,
+            match_distance=self.match_distance,
+            band_distance=self.band_distance,
+        )
+        if reference is None:
+            self.misses += 1
+            return None, None
+
+        try:
+            items = self._load_items(reference)
+            if items is None:
+                items = ocr_items(reference.path)
+                try:
+                    self._save_items(reference, items)
+                except OSError:
+                    pass
+        except Exception:
+            self.misses += 1
+            return None, None
+
+        self.hits += 1
+        if region is not None:
+            items = _filter_region(items, region)
+        return items, reference.name
+
+    def summary(self) -> dict[str, int]:
+        return {
+            "hits": self.hits,
+            "misses": self.misses,
+            "references": len(self.references),
+        }
+
+    @staticmethod
+    def _load_items(reference: ScreenReference) -> list[dict] | None:
+        sidecar = reference.path.with_suffix(".json")
+        try:
+            data = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(data, dict) or data.get("schema_version") != 1:
+            return None
+        if data.get("image_sha256") != reference.image_sha256:
+            return None
+        if (data.get("width"), data.get("height")) != (
+            reference.width,
+            reference.height,
+        ):
+            return None
+        items = data.get("items")
+        return items if isinstance(items, list) else None
+
+    @staticmethod
+    def _save_items(reference: ScreenReference, items: list[dict]) -> None:
+        sidecar = reference.path.with_suffix(".json")
+        payload = {
+            "schema_version": 1,
+            "image_sha256": reference.image_sha256,
+            "width": reference.width,
+            "height": reference.height,
+            "items": items,
+        }
+        temporary = sidecar.with_name(sidecar.name + ".tmp")
+        temporary.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        os.replace(temporary, sidecar)

@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import json
+import shutil
 from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 
 from emulens.flows.screen_cache import (
+    ScreenCache,
     ScreenReference,
     find_match,
     fingerprint,
@@ -19,7 +23,8 @@ def _scene(path: Path, bottom_change: bool = False) -> Path:
     cv2.rectangle(image, (50, 200), (650, 400), (0, 0, 0), -1)
     cv2.rectangle(image, (0, 760), (720, 780), (0, 0, 0), -1)
     if bottom_change:
-        cv2.rectangle(image, (10, 1000), (50, 1040), (0, 0, 0), -1)
+        for x in range(0, 720, 160):
+            cv2.rectangle(image, (x, 900), (x + 80, 1280), (0, 0, 0), -1)
     cv2.imwrite(str(path), image)
     return path
 
@@ -93,3 +98,122 @@ def test_load_references_ignores_non_png(tmp_path: Path) -> None:
     refs = load_references(tmp_path)
 
     assert [ref.name for ref in refs] == ["main"]
+
+
+def _items() -> list[dict]:
+    return [
+        {"text": "任务", "confidence": 0.99, "bbox": None, "center": [10, 10]},
+        {"text": "商城", "confidence": 0.99, "bbox": None, "center": [500, 1200]},
+    ]
+
+
+def _cache_setup(tmp_path: Path):
+    screens = tmp_path / "screens"
+    screens.mkdir()
+    _scene(screens / "main.png")
+    live = tmp_path / "live.png"
+    shutil.copy(screens / "main.png", live)
+    cache = ScreenCache.from_config({"dir": "screens"}, tmp_path)
+    assert cache is not None
+    return cache, screens, live
+
+
+def test_lookup_lazily_ocrs_reference_and_reuses_sidecar(tmp_path: Path) -> None:
+    cache, screens, live = _cache_setup(tmp_path)
+    calls: list[Path] = []
+
+    def fake_ocr(path: Path) -> list[dict]:
+        calls.append(Path(path))
+        return _items()
+
+    first, hit = cache.lookup(live, ocr_items=fake_ocr)
+    second, hit_again = cache.lookup(live, ocr_items=fake_ocr)
+
+    assert (hit, hit_again) == ("main", "main")
+    assert first == second == _items()
+    assert len(calls) == 1
+    assert (screens / "main.json").is_file()
+    assert cache.summary() == {"hits": 2, "misses": 0, "references": 1}
+
+
+def test_lookup_filters_items_by_region(tmp_path: Path) -> None:
+    cache, _, live = _cache_setup(tmp_path)
+
+    items, hit = cache.lookup(
+        live, ocr_items=lambda path: _items(), region=(0, 0, 100, 100)
+    )
+
+    assert hit == "main"
+    assert [item["text"] for item in items] == ["任务"]
+
+
+def test_lookup_misses_on_unknown_screen(tmp_path: Path) -> None:
+    cache, _, _ = _cache_setup(tmp_path)
+    other = tmp_path / "other.png"
+    _scene(other, bottom_change=True)
+
+    items, hit = cache.lookup(other, ocr_items=lambda path: _items())
+
+    assert (items, hit) == (None, None)
+    assert cache.summary()["misses"] == 1
+
+
+def test_lookup_recovers_from_corrupt_sidecar(tmp_path: Path) -> None:
+    cache, screens, live = _cache_setup(tmp_path)
+    (screens / "main.json").write_text("not json", encoding="utf-8")
+    calls: list[Path] = []
+
+    def fake_ocr(path: Path) -> list[dict]:
+        calls.append(Path(path))
+        return _items()
+
+    items, hit = cache.lookup(live, ocr_items=fake_ocr)
+
+    assert hit == "main" and items == _items()
+    assert len(calls) == 1
+    assert json.loads((screens / "main.json").read_text(encoding="utf-8"))["items"]
+
+
+def test_lookup_treats_ocr_failure_as_miss(tmp_path: Path) -> None:
+    cache, _, live = _cache_setup(tmp_path)
+
+    def fail(path: Path) -> list[dict]:
+        raise RuntimeError("ocr down")
+
+    assert cache.lookup(live, ocr_items=fail) == (None, None)
+    assert cache.summary()["misses"] == 1
+
+
+def test_lookup_reocrs_when_reference_image_changed(tmp_path: Path) -> None:
+    _, screens, live = _cache_setup(tmp_path)
+    calls: list[Path] = []
+
+    def fake_ocr(path: Path) -> list[dict]:
+        calls.append(Path(path))
+        return _items()
+
+    ScreenCache.from_config({"dir": "screens"}, tmp_path).lookup(
+        live, ocr_items=fake_ocr
+    )
+    _scene(screens / "main.png", bottom_change=True)
+    shutil.copy(screens / "main.png", live)
+
+    cache = ScreenCache.from_config({"dir": "screens"}, tmp_path)
+    _, hit = cache.lookup(live, ocr_items=fake_ocr)
+
+    assert hit == "main"
+    assert len(calls) == 2
+
+
+def test_from_config_returns_none_without_directory(tmp_path: Path) -> None:
+    assert ScreenCache.from_config(None, tmp_path) is None
+    assert ScreenCache.from_config({"dir": "missing"}, tmp_path) is None
+
+
+def test_from_config_rejects_bad_thresholds(tmp_path: Path) -> None:
+    (tmp_path / "screens").mkdir()
+
+    with pytest.raises(ValueError, match="match_distance"):
+        ScreenCache.from_config({"match_distance": 65}, tmp_path)
+    with pytest.raises(ValueError, match="band_distance"):
+        ScreenCache.from_config({"band_distance": -1}, tmp_path)
