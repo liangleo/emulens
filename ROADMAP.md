@@ -128,9 +128,11 @@ EmuLens 不只是一个 OCR 工具，而是连接 Android 模拟器、视觉识�
 
 根据实际性能测试，再决定是否引入多进程 OCR Worker。
 
+任务状态：`queued → running → success / failed / cancelled`。ADB 超时与设备离线默认重试 2 次（可配置）；OCR 推理失败重试 1 次；输入非法不重试。
+
 验收标准：
 
-- 支持至少 5 台设备同时提交识别任务。
+- 支持至少 5 台设备提交识别任务（允许排队；并发上限由基准测试确定）。
 - 不发生任务结果串设备。
 - 单台设备任务失败不影响其他任务。
 - 支持任务 ID 和状态查询。
@@ -204,6 +206,8 @@ EmuLens 不只是一个 OCR 工具，而是连接 Android 模拟器、视觉识�
 | GET | `/tasks/{task_id}` | 查询任务状态 |
 | GET | `/results/{task_id}` | 获取识别结果 |
 
+当前已实现：`GET /health`、`GET /devices`、`POST /ocr`、`POST /ocr/capture`；其余接口为 Milestone 4 目标。
+
 验收标准：
 
 - 所有接口具有统一响应结构。
@@ -243,6 +247,8 @@ EmuLens 不只是一个 OCR 工具，而是连接 Android 模拟器、视觉识�
 | `find_text_coordinates` | 获取文字坐标 |
 | `get_task_status` | 查询任务状态 |
 
+当前已实现 `ocr_image`、`adb_list_devices`、`ocr_capture`；表中其他名称为目标命名，M6 前以现有名称为准。
+
 验收标准：
 
 - MCP Client 能够发现全部工具。
@@ -255,49 +261,11 @@ EmuLens 不只是一个 OCR 工具，而是连接 Android 模拟器、视觉识�
 
 # 3. 总体技术架构（Architecture）
 
-EmuLens 采用模块化、分层式架构。
+EmuLens 采用模块化、分层式架构。组件图、时序图与依赖规则以 [docs/architecture.md](docs/architecture.md) 为准，本文不重复维护。
 
 ```text
-                 AI Agent Layer
-       Claude Code / Codex / Other Agents
-                         |
-                         v
-                   MCP Server
-                         |
-                         v
-                 API Service Layer
-                      FastAPI
-                         |
-                         v
-                Task Management Layer
-              Queue / Scheduler / Cache
-                         |
-             +-----------+-----------+
-             |                       |
-             v                       v
-       Device Manager           OCR Manager
-             |                       |
-             v                       v
-        ADB Controller          OCR Provider
-             |                 /           \
-             v                v             v
-      Android Emulators   PaddleOCR     RapidOCR
-       Device 1           Provider      Provider
-       Device 2
-       Device 3
-       Device N
-             |
-             v
-        Screen Capture
-             |
-             v
-        Image Processor
-             |
-             v
-       Standardized Result
-             |
-             v
-       JSON / API / MCP
+AI Agent / HTTP Client → MCP / FastAPI → Task Scheduler（规划）
+    → Device Manager（ADB）与 OCR Manager → OCR Provider → 标准结果
 ```
 
 ## 3.1 核心模块
@@ -343,6 +311,10 @@ emulens/
 │
 ├── docs/
 │   ├── architecture.md
+│   ├── diagrams/            # draw.io.svg 架构图（可编辑）
+│   ├── superpowers/
+│   │   ├── specs/           # 设计文档（验收后统一同步）
+│   │   └── plans/           # 实施计划
 │   ├── installation.md
 │   ├── configuration.md
 │   ├── api.md
@@ -352,8 +324,7 @@ emulens/
 ├── models/
 │   └── .gitkeep
 │
-├── output/
-│   └── .gitkeep
+├── output/                  # 运行时生成，已 gitignore
 │
 ├── examples/
 │   ├── single_device.py
@@ -436,6 +407,7 @@ emulens/
 
 ```json
 {
+  "schema_version": "1.0",
   "task_id": "task-001",
   "device": {
     "serial": "192.168.10.26:5557",
@@ -478,7 +450,23 @@ emulens/
 - `confidence` 范围为 0 到 1。
 - 所有耗时统一使用毫秒。
 - 设备信息与图片信息必须关联任务。
-- 识别失败也应返回标准错误结构。
+- `schema_version` 标识契约版本，字段不兼容变更时递增。
+- `status` 取值：`success` / `error`；异步任务另有 `queued` / `running` / `failed` / `cancelled`。
+- `confidence` 在 provider 不提供时为 `null`，不代表识别失败。
+- 当前仅承诺单张图片识别；多页文档如需支持，再增加 `page_index`。
+- 识别失败也应返回标准错误结构：
+
+```json
+{
+  "schema_version": "1.0",
+  "task_id": "task-001",
+  "status": "error",
+  "error": {"code": "OCR_FAILED", "message": "识别失败原因"},
+  "created_at": "2026-12-11T10:00:00+08:00"
+}
+```
+
+首批错误码：`INVALID_REQUEST`、`IMAGE_NOT_FOUND`、`INVALID_IMAGE`、`OCR_FAILED`、`DEVICE_OFFLINE`、`ADB_TIMEOUT`。
 
 ---
 
@@ -523,6 +511,14 @@ emulens/
 - 不允许将模型缓存、截图、日志和个人配置提交到 Git。
 - 发布版本必须附带变更记录。
 
+## 6.4 已测基线（2026-12-11）
+
+参考环境：macOS Apple Silicon，CPU 推理，PP-OCRv6_medium 模型。
+
+- 模型初始化（缓存命中）：约 1.2s，单独计入 `init_duration_ms`。
+- 单图 1536×1024：约 11.4s（不含初始化）。
+- 据此，5 台设备串行识别约 57s。M3 必须先做基准测试，再决定 worker 数量与并发上限，不以固定吞吐量作为对外承诺。
+
 ---
 
 # 7. 开发阶段与里程碑（Milestones）
@@ -545,6 +541,9 @@ emulens/
 - 增加 MIT License。
 - 增加 .gitignore。
 - 建立基础测试结构。
+- 配置 GitHub Actions CI（ruff + 单元测试）。
+- 增加 CONTRIBUTING / SECURITY / CHANGELOG / CODE_OF_CONDUCT。
+- 英文 README 与 README.zh-CN.md。
 
 交付：
 
@@ -566,6 +565,8 @@ emulens/
 - JSON 导出。
 - OCR 性能统计。
 - 模型缓存配置。
+- Provider 选择配置（默认 `paddleocr`，通过环境变量或配置对象）。
+- 图片预处理配置（降采样阈值可配置）。
 - 单元测试。
 
 交付：
@@ -585,7 +586,7 @@ emulens/
 - 设备状态管理。
 - 设备信息读取。
 - 单设备截图。
-- 多设备截图。
+- 多设备截图（串行）。
 - 断连检测。
 - 超时和异常处理。
 
@@ -604,12 +605,11 @@ emulens/
 
 - OCR Task Queue。
 - Task Scheduler。
-- 多设备批量截图。
-- 多设备批量识别。
+- 多设备批量截图与识别（调度）。
 - 任务状态管理。
 - 失败重试。
-- 结果缓存。
-- 性能基准测试。
+- 结果缓存（按基准测试结果决定是否引入）。
+- 性能基准测试，并据此确定 worker 数量与并发上限。
 
 交付：
 
@@ -633,6 +633,7 @@ emulens/
 - 任务结果查询。
 - API 错误处理。
 - OpenAPI 文档。
+- API 使用示例（`examples/api_client.py`）。
 
 交付：
 
@@ -678,6 +679,7 @@ emulens/
 - 完整文档。
 - 自动化测试。
 - 稳定性测试。
+- 可选：Linux/Windows 兼容性验证。
 
 交付：
 
@@ -795,6 +797,9 @@ EmuLens 是本地自动化开发工具，应明确以下安全边界：
 7. 不将模型文件和测试截图默认提交到 Git。
 8. 明确第三方 OCR 模型和依赖的许可证。
 9. ADB 操作必须限定在用户授权的设备范围内。
+10. 上传图片设置大小上限（默认 20MB，可配置），超限直接拒绝。
+11. ADB serial 需格式校验（字母、数字及 `.`、`_`、`:`、`-`），截图仅写入 `output/`。
+12. 截图与临时文件按保留策略清理，避免长期堆积。
 
 ---
 
@@ -802,36 +807,42 @@ EmuLens 是本地自动化开发工具，应明确以下安全边界：
 
 建议不要一开始就实现所有功能，优先把当前已有代码整理成可发布的开源项目。
 
+> 状态更新于 2026-12-11；已完成项不在后续里程碑重复验收。
+
 ## 第一批任务：项目初始化
 
-- [ ] 将项目正式命名为 EmuLens。
-- [ ] 创建 GitHub 仓库。
-- [ ] 迁移现有代码到标准包结构。
-- [ ] 配置 pyproject.toml。
-- [ ] 使用 uv.lock 固定依赖。
-- [ ] 完善 README。
-- [ ] 增加 MIT License。
-- [ ] 完善 .gitignore。
-- [ ] 建立 pytest 测试结构。
-- [ ] 完成首次 GitHub Push。
+- [x] 将项目正式命名为 EmuLens。
+- [x] 创建 GitHub 仓库。
+- [x] 迁移现有代码到标准包结构。
+- [x] 配置 pyproject.toml。
+- [x] 使用 uv.lock 固定依赖。
+- [x] 完善 README。
+- [x] 增加 MIT License。
+- [x] 完善 .gitignore。
+- [x] 建立 pytest 测试结构。
+- [x] 完成首次 GitHub Push。
+- [ ] 配置 GitHub Actions CI。
+- [ ] 增加 CONTRIBUTING / SECURITY / CHANGELOG / CODE_OF_CONDUCT。
+- [ ] 英文 README 与 README.zh-CN.md。
 
 ## 第二批任务：OCR Core
 
-- [ ] 重构 OCR Engine。
-- [ ] 统一 OCR 结果结构。
-- [ ] 增加坐标转换。
-- [ ] 增加置信度过滤。
-- [ ] 增加 OCR 耗时统计。
-- [ ] 增加图片预处理配置。
-- [ ] 增加异常处理。
-- [ ] 增加单元测试。
+- [x] 重构 OCR Engine。
+- [x] 统一 OCR 结果结构。
+- [x] 增加坐标转换。
+- [x] 增加置信度过滤。
+- [x] 增加 OCR 耗时统计。
+- [ ] 增加图片预处理配置（降采样阈值可配置）。
+- [ ] 增加 Provider 选择配置。
+- [x] 增加异常处理。
+- [x] 增加单元测试。
 
 ## 第三批任务：ADB Integration
 
 - [ ] 重构 Emulator Manager。
-- [ ] 实现设备自动发现。
-- [ ] 实现设备状态查询。
-- [ ] 实现设备截图。
+- [x] 实现设备自动发现。
+- [x] 实现设备状态查询。
+- [x] 实现设备截图。
 - [ ] 实现多设备批量截图。
 - [ ] 增加设备断连处理。
 - [ ] 增加截图任务日志。
@@ -842,18 +853,18 @@ EmuLens 是本地自动化开发工具，应明确以下安全边界：
 - [ ] 增加并发控制。
 - [ ] 增加批量 OCR。
 - [ ] 增加任务状态管理。
-- [ ] 增加结果缓存。
+- [ ] 增加结果缓存（按基准测试决定）。
 - [ ] 完成五台设备并发测试。
 - [ ] 输出性能基准报告。
 
 ## 第五批任务：API 与 MCP
 
-- [ ] 建立 FastAPI 服务。
-- [ ] 实现设备接口。
-- [ ] 实现 OCR 接口。
+- [x] 建立 FastAPI 服务。
+- [x] 实现设备接口（当前仅列表）。
+- [x] 实现 OCR 接口。
 - [ ] 实现批量识别接口。
 - [ ] 实现异步任务接口。
-- [ ] 建立 MCP Server。
+- [x] 建立 MCP Server。
 - [ ] 增加 Agent 接入示例。
 
 ---
@@ -862,21 +873,22 @@ EmuLens 是本地自动化开发工具，应明确以下安全边界：
 
 建议首个公开版本定为：
 
-**EmuLens v0.1.0 — OCR & ADB Foundation**
+**EmuLens v0.1.0 — OCR Core**
 
-首发只承诺以下能力：
+首发承诺以下能力：
 
 - 本地图片 OCR。
 - PaddleOCR 引擎封装。
-- OCR 标准 JSON 输出。
-- ADB 设备发现。
-- ADB 单设备截图。
-- 多设备截图。
+- OCR 标准 JSON 输出（含 `schema_version`）。
 - 基础 OCR 性能统计。
 - uv 安装与运行。
-- 完整英文和中文基础文档。
+- 英文 README 与 README.zh-CN.md。
 
-暂时不把 MCP、复杂任务调度、图标检测和分布式服务放入首个版本。
+不计入 v0.1.0 验收：
+
+- ADB 能力：代码已存在，v0.2.0（Milestone 2）正式验收。
+- MCP 与 HTTP API：当前为 preview，正式纳入 Milestone 4/6。
+- 复杂任务调度、图标检测和分布式服务。
 
 这样能够保证项目尽早开源，同时避免首发版本过度复杂。
 

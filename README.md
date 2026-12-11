@@ -1,7 +1,7 @@
-# PaddleOCR Emulator
+# EmuLens
 
-macOS Apple Silicon / Python 3.12 项目初始化模板：PaddleOCR 3.8.0 + PaddlePaddle 3.2.0，
-支持本地图片识别、ADB 截图、模拟器枚举，以及可选 HTTP OCR 服务。
+面向 Android 模拟器的本地 OCR 与视觉工具包：PaddleOCR 3.8.0 + PaddlePaddle 3.2.0，
+支持本地图片识别、ADB 截图、FastAPI 服务与 MCP 接入。初始平台 macOS Apple Silicon / Python 3.12。
 
 架构设计见 [docs/architecture.md](docs/architecture.md)，功能规划见 [ROADMAP.md](ROADMAP.md)。
 

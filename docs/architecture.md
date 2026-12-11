@@ -51,6 +51,7 @@
 
 ```json
 {
+  "schema_version": "1.0",
   "task_id": "task-5f2c1a9b7d31",
   "device": null,
   "image": {"width": 1536, "height": 1024, "path": "/abs/screenshot.png"},
@@ -75,12 +76,15 @@
 
 约定：
 
+- `schema_version` 当前为 `1.0`；字段不兼容变更时递增。
 - 坐标为原图像素，原点左上、X 向右、Y 向下。
 - `bbox` 为四点四边形；`center` 为四点均值取整。
 - `confidence` 为 0–1 浮点；provider 缺失时可为 `null`。
 - 所有耗时统一毫秒；`init_duration_ms` 只在首次初始化时非零。
 - `device` 在纯图片识别时为 `null`，截图识别时为 `{"serial": "..."}`。
 - 该结构是对外契约，新增字段可向后兼容，重命名需同步 CLI/HTTP/MCP/测试。
+
+错误结构（`status: "error"` 与 `error.code`）见 [ROADMAP §5](../ROADMAP.md#5-标准数据结构data-model)。
 
 ## 5. 并发与资源模型
 
@@ -124,7 +128,7 @@ src/emulens/
         ├── base.py
         └── paddleocr_provider.py
 tests/{unit,integration,fixtures}
-docs/
+docs/{architecture.md,diagrams/,superpowers/}
 scripts/setup.sh
 ```
 
@@ -150,6 +154,5 @@ scripts/setup.sh
 
 ## 11. 待决策
 
-- ROADMAP §12 规定 v0.1.0 不含 MCP/异步调度，但当前已实现 MCP 与基础 HTTP：发布时应标记为 preview 或延后纳入。
-- Provider 的选择方式（环境变量 vs 配置对象）尚未确定，当前固定 PaddleOCR。
+- Provider 的选择方式（环境变量 vs 配置对象）尚未确定，当前固定 PaddleOCR；ROADMAP M1 已列入配置任务。
 - 推理并发模型需在 Milestone 3 基准测试后决定（单 worker 串行 vs 多进程）。
