@@ -5,7 +5,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from emulens.flows.screen_cache import fingerprint, hamming
+from emulens.flows.screen_cache import (
+    ScreenReference,
+    find_match,
+    fingerprint,
+    hamming,
+    load_references,
+)
 
 
 def _scene(path: Path, bottom_change: bool = False) -> Path:
@@ -44,3 +50,46 @@ def test_fingerprint_returns_image_size(tmp_path: Path) -> None:
 
 def test_hamming_counts_differing_bits() -> None:
     assert hamming(0b1010, 0b0011) == 2
+
+def _ref(
+    name: str, full: int = 0, band: int = 0, width: int = 720, height: int = 1280
+) -> ScreenReference:
+    return ScreenReference(
+        name=name,
+        path=Path(f"{name}.png"),
+        width=width,
+        height=height,
+        full_hash=full,
+        band_hash=band,
+        image_sha256="x",
+    )
+
+
+def test_match_requires_both_thresholds() -> None:
+    ref = _ref("main")
+
+    assert find_match([ref], 0b111, 0b0, 720, 1280) is ref
+    assert find_match([ref], (1 << 21) - 1, 0, 720, 1280) is None
+    assert find_match([ref], 0, (1 << 13) - 1, 720, 1280) is None
+
+
+def test_match_requires_same_size() -> None:
+    ref = _ref("main")
+
+    assert find_match([ref], 0, 0, 1080, 1920) is None
+
+
+def test_match_picks_nearest_full_hash() -> None:
+    far = _ref("far", full=0b1111)
+    near = _ref("near", full=0b1)
+
+    assert find_match([far, near], 0, 0, 720, 1280) is near
+
+
+def test_load_references_ignores_non_png(tmp_path: Path) -> None:
+    _scene(tmp_path / "main.png")
+    (tmp_path / "note.txt").write_text("x", encoding="utf-8")
+
+    refs = load_references(tmp_path)
+
+    assert [ref.name for ref in refs] == ["main"]
