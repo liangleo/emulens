@@ -13,6 +13,7 @@ import yaml
 
 from emulens.adb_capture import _safe_serial, capture_screenshot, get_screen_size
 from emulens.adb_input import clear_text, keyevent, launch_app, swipe, tap, type_text
+from emulens.flows.screen_cache import ScreenCache
 from emulens.ocr import get_ocr_engine
 from emulens.vision.text_locator import MODES, find_text, item_center
 
@@ -69,6 +70,23 @@ def _validate(data: Any) -> None:
     steps = data.get("steps")
     if not isinstance(steps, list) or not steps:
         raise FlowError("流程缺少非空 steps")
+    screens = data.get("screens")
+    if screens is not None:
+        if not isinstance(screens, dict):
+            raise FlowError("screens 必须是映射")
+        directory = screens.get("dir", "screens")
+        if not isinstance(directory, str) or not directory:
+            raise FlowError("screens.dir 必须是非空字符串")
+        for key in ("match_distance", "band_distance"):
+            if key not in screens:
+                continue
+            value = screens[key]
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not 0 <= value <= 64
+            ):
+                raise FlowError(f"screens.{key} 需要 0..64 的整数")
     _validate_steps(steps)
 
 
@@ -149,6 +167,10 @@ def run_flow(
         "base_resolution": (resolution[0], resolution[1]),
         "scales": None,
     }
+    try:
+        ctx["screen_cache"] = ScreenCache.from_config(data.get("screens"), base_dir)
+    except ValueError as exc:
+        raise FlowError(f"screens 配置错误：{exc}") from exc
 
     report: dict[str, Any] = {
         "name": name,
@@ -180,11 +202,13 @@ def run_flow(
             _capture_failure(ctx, index)
             report["error"] = f"第 {index} 步（{action}）失败：{exc}"
             report["status"] = "failed"
+            report["screen_cache"] = _screen_summary(ctx)
             _write_report(report, output, safe_name)
             raise FlowError(report["error"]) from exc
         report["steps"].append(_record(index, action, "success", started, detail=detail))
 
     report["status"] = "success"
+    report["screen_cache"] = _screen_summary(ctx)
     _write_report(report, output, safe_name)
     return report
 
@@ -220,6 +244,11 @@ def _write_report(report: dict[str, Any], output: Path, safe_name: str) -> None:
         json.dumps(report, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+
+
+def _screen_summary(ctx: dict[str, Any]) -> dict[str, int] | None:
+    cache = ctx.get("screen_cache")
+    return cache.summary() if cache is not None else None
 
 
 def _capture_failure(ctx: dict[str, Any], index: int) -> None:

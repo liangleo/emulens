@@ -626,3 +626,18 @@ def test_cli_exits_nonzero_on_failure(monkeypatch) -> None:
         cli_module.main()
 
     assert exc.value.code == 1
+
+def test_screens_config_is_validated(tmp_path: Path) -> None:
+    base = {"name": "x", "steps": [{"action": "sleep", "seconds": 0}]}
+
+    def load(screens):
+        path = tmp_path / "flow.yaml"
+        path.write_text(json.dumps({**base, "screens": screens}), encoding="utf-8")
+        return load_flow(path)
+
+    load({"dir": "screens"})
+    load({"match_distance": 20, "band_distance": 12})
+
+    for bad in ("screens", {"dir": ""}, {"match_distance": 65}, {"band_distance": -1}):
+        with pytest.raises(FlowError, match="screens"):
+            load(bad)
