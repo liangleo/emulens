@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "paddleocr": {
+    "emulens": {
       "command": "uv",
       "args": ["run", "emulens-mcp"]
     }

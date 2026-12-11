@@ -34,7 +34,7 @@
 
 ## 已定决策
 
-- 使用 `FastMCP("paddleocr")`，`mcp.run()` 默认 stdio。
+- 使用 `FastMCP("emulens")`，`mcp.run()` 默认 stdio。
 - 工具直接调用 `get_ocr_engine().predict()` 与 `adb_capture` 公开函数。
 - 截图识别把 `device={"serial": serial}` 写入标准结果。
 - MCP 返回完整标准结果（不含 provider 原始 payload），控制上下文体积。

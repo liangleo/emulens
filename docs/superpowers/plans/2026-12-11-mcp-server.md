@@ -37,7 +37,7 @@
 
 **Interfaces:**
 - Consumes: `emulens.ocr.get_ocr_engine() -> OCREngine`；`emulens.adb_capture.list_devices() -> list[dict[str, str]]`、`capture_screenshot(serial: str, output: str | Path) -> Path`
-- Produces: `mcp`（`FastMCP("paddleocr")`）、`main() -> None`；工具 `ocr_image(path: str) -> dict`、`adb_list_devices() -> list[dict[str, str]]`、`ocr_capture(serial: str) -> dict`
+- Produces: `mcp`（`FastMCP("emulens")`）、`main() -> None`；工具 `ocr_image(path: str) -> dict`、`adb_list_devices() -> list[dict[str, str]]`、`ocr_capture(serial: str) -> dict`
 
 - [x] **Step 1: 添加依赖与入口**
 
@@ -45,7 +45,7 @@
 
 - [x] **Step 2: 实现服务**
 
-`src/emulens/mcp_server.py` 创建 `FastMCP("paddleocr")`；`ocr_image` 调用 `get_ocr_engine().predict(path)`；`adb_list_devices` 返回 `list_devices()`；`ocr_capture` 先把截图写到 `output/{serial_下划线}_capture.png`，再带 `device={"serial": serial}` 调用 predict；`main()` 执行 `mcp.run()`。
+`src/emulens/mcp_server.py` 创建 `FastMCP("emulens")`；`ocr_image` 调用 `get_ocr_engine().predict(path)`；`adb_list_devices` 返回 `list_devices()`；`ocr_capture` 先把截图写到 `output/{serial_下划线}_capture.png`，再带 `device={"serial": serial}` 调用 predict；`main()` 执行 `mcp.run()`。
 
 - [x] **Step 3: 安装并确认入口**
 
@@ -59,14 +59,14 @@ Expected: 进程启动（stdio 等待输入）；`uv run python -c "import emule
 
 **Interfaces:**
 - Consumes: `uv run emulens-mcp` 入口。
-- Produces: MCP server 名 `paddleocr`。
+- Produces: MCP server 名 `emulens`。
 
 - [x] **Step 1: 写入 `.mcp.json`**
 
 ```json
 {
   "mcpServers": {
-    "paddleocr": {
+    "emulens": {
       "command": "uv",
       "args": ["run", "emulens-mcp"]
     }

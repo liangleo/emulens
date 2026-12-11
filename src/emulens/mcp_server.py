@@ -9,7 +9,7 @@ from mcp.server.fastmcp import FastMCP
 from emulens.adb_capture import capture_screenshot, list_devices
 from emulens.ocr import get_ocr_engine
 
-mcp = FastMCP("paddleocr")
+mcp = FastMCP("emulens")
 
 
 def _predict(image: str | Path, device: dict[str, str] | None = None) -> dict:
