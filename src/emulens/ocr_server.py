@@ -25,7 +25,7 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
 app = FastAPI(
     title="EmuLens Vision API",
-    version="1.0.0",
+    version="1.0.1",
     description="Local OCR, Android device capture and task API",
 )
 
