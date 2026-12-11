@@ -12,8 +12,11 @@ from emulens.adb_capture import (
 )
 from emulens.adb_capture import get_device_info as adb_device_info
 from emulens.adb_capture import list_devices as adb_list_devices
+from emulens.adb_input import keyevent as adb_keyevent
+from emulens.adb_input import swipe as adb_swipe
 from emulens.adb_input import tap as adb_tap
 from emulens.adb_input import tap_text as adb_tap_text
+from emulens.adb_input import type_text as adb_type_text
 from emulens.flows import run_flow as run_flow_file
 from emulens.flows.store import list_flows as list_flow_files
 from emulens.flows.store import read_flow as read_flow_text
@@ -30,7 +33,8 @@ mcp = FastMCP(
         "首次使用先调用 list_devices 获取 serial（如 emulator-5554），"
         "后续设备操作都要传该 serial。\n"
         "单次定位或点击优先用 tap_text(serial, keyword)，一步完成截图、识别、定位与点击；"
-        "需要坐标时先 capture_screen 拿到图片路径，再 find_text_coordinates(path, keyword)。\n"
+        "需要坐标时先 capture_screen 拿到图片路径，再 find_text_coordinates(path, keyword)。"
+        "滚动、输入文本、按键分别用 swipe、type_text、keyevent。\n"
         "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
         "run_flow 执行并返回每步报告。\n"
         "ocr_batch 提交后台任务后，用 get_task_status 轮询。\n"
@@ -152,6 +156,31 @@ def tap_text(
         ignore_case=ignore_case,
         min_confidence=min_confidence,
     )
+
+
+@mcp.tool()
+def swipe(
+    serial: str,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+    duration_ms: int = 300,
+) -> dict:
+    """从 (x1, y1) 滑动到 (x2, y2)，duration_ms 为滑动时长（毫秒）。"""
+    return adb_swipe(serial, x1, y1, x2, y2, duration_ms=duration_ms)
+
+
+@mcp.tool()
+def type_text(serial: str, text: str) -> dict:
+    """向设备当前焦点输入文本；非 ASCII 文本需要已启用 ADBKeyboard。"""
+    return adb_type_text(serial, text)
+
+
+@mcp.tool()
+def keyevent(serial: str, key: str | int) -> dict:
+    """发送按键事件：back/home/enter/menu/tab 或 Android keycode（如 4）。"""
+    return adb_keyevent(serial, key)
 
 
 @mcp.tool()

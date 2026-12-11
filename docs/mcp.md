@@ -54,6 +54,9 @@ Agent 首次握手时还会收到服务内置的 `instructions`（同一份要�
 | `find_text_coordinates` | 同上 | `{coordinates:[[x,y],...]}` |
 | `tap` | `serial, x, y` | `{serial, x, y, status}` |
 | `tap_text` | `serial, keyword, mode?, ignore_case?, min_confidence?` | `{serial, keyword, text, x, y, status}` |
+| `swipe` | `serial, x1, y1, x2, y2, duration_ms?` | `{serial, from, to, duration_ms, status}` |
+| `type_text` | `serial, text` | `{serial, text, input, status}`（非 ASCII 需 ADBKeyboard） |
+| `keyevent` | `serial, key` | `{serial, key, status}`（`back`/`home`/`enter`/`menu`/`tab` 或 keycode） |
 | `run_flow` | `path, serial, variables?` | 流程报告（步骤状态、耗时、`report_path`） |
 | `list_flows` | — | `{flows:[...]}`（`flows/` 下的 YAML） |
 | `read_flow` | `path` | `{path, content}` |
@@ -69,6 +72,7 @@ list_devices → capture_screen → ocr_image → find_text_coordinates
 list_devices → ocr_batch → get_task_status（轮询）
 ocr_device → find_text_coordinates → tap（按坐标点击）
 tap_text（一步完成截图、识别、定位与点击）
+capture_screen → find_text_coordinates → swipe / type_text / keyevent（滚动、输入、按键）
 list_flows → read_flow → write_flow → run_flow（Agent 维护并执行测试套件）
 ```
 

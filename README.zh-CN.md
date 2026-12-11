@@ -94,6 +94,9 @@ uv run emulens-server
 - `POST /devices/{serial}/capture`：设备截图
 - `POST /devices/{serial}/tap`：按坐标点击
 - `POST /devices/{serial}/tap_text`：截图识别并点击匹配文本
+- `POST /devices/{serial}/swipe`：在两点之间滑动
+- `POST /devices/{serial}/type_text`：向焦点输入文本；非 ASCII 需 ADBKeyboard
+- `POST /devices/{serial}/keyevent`：发送按键（`back`/`home`/`enter`/`menu`/`tab` 或 keycode）
 - `POST /ocr`：上传图片进行 OCR（multipart 字段名 `file`）
 - `POST /ocr/capture`：指定 `serial`，先截图再识别
 - `POST /ocr/batch`：批量提交设备识别任务
@@ -110,7 +113,7 @@ curl -X POST "http://127.0.0.1:8000/ocr/capture?serial=emulator-5554"
 
 ## 8. MCP 服务器
 
-通过 stdio 暴露 `list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`tap`、`tap_text`、`run_flow`、`list_flows`、`read_flow`、`write_flow`、`get_task_status` 共 15 个工具，详见 [docs/mcp.md](docs/mcp.md)：
+通过 stdio 暴露 `list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`tap`、`tap_text`、`swipe`、`type_text`、`keyevent`、`run_flow`、`list_flows`、`read_flow`、`write_flow`、`get_task_status` 共 18 个工具，详见 [docs/mcp.md](docs/mcp.md)：
 
 ```bash
 uv run emulens-mcp

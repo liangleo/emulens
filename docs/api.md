@@ -56,6 +56,9 @@
 | POST | `/devices/{serial}/capture` | 截图到 `output/` |
 | POST | `/devices/{serial}/tap` | 按坐标点击 |
 | POST | `/devices/{serial}/tap_text` | 截图识别并点击匹配文本 |
+| POST | `/devices/{serial}/swipe` | 两点之间滑动 |
+| POST | `/devices/{serial}/type_text` | 向焦点输入文本（非 ASCII 需 ADBKeyboard） |
+| POST | `/devices/{serial}/keyevent` | 发送按键事件 |
 | POST | `/ocr` | 上传图片识别（multipart，字段 `file`） |
 | POST | `/ocr/capture?serial=` | 截图并识别 |
 | POST | `/ocr/batch` | 批量提交设备识别任务 |
@@ -211,6 +214,78 @@ curl -s -X POST -H "Content-Type: application/json" \
 - `404 TEXT_NOT_FOUND`：未找到包含坐标的匹配文本
 - `400 INVALID_REQUEST`：未知匹配模式或 `region` 长度不为 4
 - `404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`、`500 OCR_FAILED`
+
+## POST /devices/{serial}/swipe
+
+请求（`duration_ms` 可选，默认 `300`）：
+
+```json
+{"x1": 360, "y1": 1000, "x2": 360, "y2": 300, "duration_ms": 500}
+```
+
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"x1":360,"y1":1000,"x2":360,"y2":300}' \
+  http://127.0.0.1:8000/devices/127.0.0.1:5561/swipe
+```
+
+响应 `200`：
+
+```json
+{
+  "serial": "127.0.0.1:5561",
+  "from": [360, 1000],
+  "to": [360, 300],
+  "duration_ms": 300,
+  "status": "success"
+}
+```
+
+坐标单位是设备屏幕像素。错误：`400 INVALID_REQUEST`、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+
+## POST /devices/{serial}/type_text
+
+请求：
+
+```json
+{"text": "hello"}
+```
+
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"text":"hello"}' \
+  http://127.0.0.1:8000/devices/127.0.0.1:5561/type_text
+```
+
+响应 `200`：
+
+```json
+{"serial": "127.0.0.1:5561", "text": "hello", "input": "input", "status": "success"}
+```
+
+ASCII 走 `input text`，非 ASCII 走 ADBKeyboard（`input` 返回 `adbkeyboard`；未启用时返回 `400`）。错误：`400 INVALID_REQUEST`（文本为空或非 ASCII 未启用 ADBKeyboard）、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+
+## POST /devices/{serial}/keyevent
+
+请求（`key` 可为名称或 Android keycode）：
+
+```json
+{"key": "back"}
+```
+
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"key":"back"}' \
+  http://127.0.0.1:8000/devices/127.0.0.1:5561/keyevent
+```
+
+响应 `200`：
+
+```json
+{"serial": "127.0.0.1:5561", "key": "KEYCODE_BACK", "status": "success"}
+```
+
+支持 `back`、`home`、`enter`、`menu`、`tab`；其他值原样作为 keycode 传入。错误：`400 INVALID_REQUEST`、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
 
 ## POST /ocr
 

@@ -27,7 +27,7 @@
 | 文本定位 | `src/emulens/vision/text_locator.py` | 关键词查找（contains/exact/fuzzy）、中心点、阅读顺序排序 | 标准库 |
 | CLI | `src/emulens/cli.py` | `emulens-ocr` 入口 | ocr |
 | HTTP API | `src/emulens/ocr_server.py` | 健康、设备、截图、OCR、批量与异步任务；统一错误结构 | ocr、scheduler、adb_capture、fastapi |
-| MCP | `src/emulens/mcp_server.py` | 设备、截图、OCR、文本定位与点击共 11 个工具 | ocr、adb_capture、adb_input、scheduler、mcp |
+| MCP | `src/emulens/mcp_server.py` | 设备、截图、OCR、文本定位、点击、滑动、输入与按键共 18 个工具 | ocr、adb_capture、adb_input、scheduler、mcp |
 
 依赖规则：
 

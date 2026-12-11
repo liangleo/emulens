@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- MCP server sends onboarding `instructions` on connect; `docs/mcp.md` documents prerequisites and a first-use verification chain.
+- `swipe`, `type_text` and `keyevent` are exposed over HTTP (`/devices/{serial}/swipe`, `/type_text`, `/keyevent`), MCP (`swipe`, `type_text`, `keyevent`) and the SDK (`EmuLens.swipe`, `type_text`, `keyevent`).
+
 ## [1.0.1] - 2026-12-11
 
 ### Added

@@ -28,7 +28,7 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - `src/emulens/ocr/engine.py` — 核心。`OCREngine` 接受可插拔 Provider，全局单例 `get_ocr_engine()` 被 CLI 与 HTTP/MCP 共用。`predict()` 返回 ROADMAP §5 的标准结构：`{task_id, device, image{width,height,path}, ocr{engine, init_duration_ms, duration_ms, text_count, items[{text,confidence,bbox,center}]}, status, created_at}`。
 - `src/emulens/ocr/providers/` — `base.py` 定义 `OCRProvider` Protocol 与 `TextItem`；`paddleocr_provider.py` 负责 PaddleOCR 3.x 懒加载与结果归一化。
 - `src/emulens/ocr_server.py` — FastAPI：健康/设备/截图/OCR/批量/任务接口；统一错误结构；`main()` 供 `emulens-server` 入口。
-- `src/emulens/mcp_server.py` — MCP stdio 服务（FastMCP），工具：`list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`tap`、`tap_text`、`run_flow`、`list_flows`、`read_flow`、`write_flow`、`get_task_status`。
+- `src/emulens/mcp_server.py` — MCP stdio 服务（FastMCP），工具：`list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`tap`、`tap_text`、`swipe`、`type_text`、`keyevent`、`run_flow`、`list_flows`、`read_flow`、`write_flow`、`get_task_status`。
 - `src/emulens/adb_capture.py` — subprocess 调 `adb`；设备列表、设备信息解析、单/批量截图、PNG 魔数校验；批量截图逐台记录成功/失败与耗时到 `emulens.adb` logger；`main()` 供 `emulens-adb` 入口。
 - `src/emulens/cli.py` — `emulens-ocr` 入口。
 - `src/emulens/emulator_manager.py` — 在线过滤、serial 校验、`info()` 与 `capture_many()` 组合。

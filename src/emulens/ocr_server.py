@@ -16,7 +16,7 @@ from emulens.adb_capture import (
     get_device_info,
     list_devices,
 )
-from emulens.adb_input import tap, tap_text
+from emulens.adb_input import keyevent, swipe, tap, tap_text, type_text
 from emulens.ocr import get_ocr_engine
 from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch, submit_device_ocr, submit_ocr
@@ -68,6 +68,22 @@ class TapTextRequest(BaseModel):
     ignore_case: bool = False
     min_confidence: float | None = None
     region: list[int] | None = None
+
+
+class SwipeRequest(BaseModel):
+    x1: int
+    y1: int
+    x2: int
+    y2: int
+    duration_ms: int = 300
+
+
+class TypeTextRequest(BaseModel):
+    text: str
+
+
+class KeyEventRequest(BaseModel):
+    key: str | int
 
 
 @app.exception_handler(ApiError)
@@ -168,6 +184,43 @@ def tap_text_device(serial: str, payload: TapTextRequest):
             min_confidence=payload.min_confidence,
             region=tuple(payload.region) if payload.region else None,
         )
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+    except RuntimeError as exc:
+        _raise_for(exc)
+
+
+@app.post("/devices/{serial}/swipe")
+def swipe_device(serial: str, payload: SwipeRequest):
+    try:
+        return swipe(
+            serial,
+            payload.x1,
+            payload.y1,
+            payload.x2,
+            payload.y2,
+            duration_ms=payload.duration_ms,
+        )
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+    except RuntimeError as exc:
+        _raise_for(exc)
+
+
+@app.post("/devices/{serial}/type_text")
+def type_text_device(serial: str, payload: TypeTextRequest):
+    try:
+        return type_text(serial, payload.text)
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+    except RuntimeError as exc:
+        _raise_for(exc)
+
+
+@app.post("/devices/{serial}/keyevent")
+def keyevent_device(serial: str, payload: KeyEventRequest):
+    try:
+        return keyevent(serial, payload.key)
     except ValueError as exc:
         raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
     except RuntimeError as exc:

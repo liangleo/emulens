@@ -16,6 +16,9 @@ EXPECTED = {
     "get_task_status",
     "tap",
     "tap_text",
+    "swipe",
+    "type_text",
+    "keyevent",
     "run_flow",
     "list_flows",
     "read_flow",
@@ -113,3 +116,47 @@ def test_flow_library_tools_delegate(monkeypatch) -> None:
         "content": "content",
     }
     assert server_module.write_flow("a.yaml", "content") == {"path": "a.yaml"}
+
+
+def test_swipe_tool_delegates(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(
+        server_module,
+        "adb_swipe",
+        lambda serial, x1, y1, x2, y2, **kwargs: {
+            "serial": serial,
+            "from": [x1, y1],
+            "to": [x2, y2],
+            "duration_ms": kwargs.get("duration_ms", 300),
+        },
+    )
+
+    result = server_module.swipe("emulator-5554", 1, 2, 3, 4, duration_ms=500)
+
+    assert result["from"] == [1, 2]
+    assert result["duration_ms"] == 500
+
+
+def test_type_text_tool_delegates(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(
+        server_module,
+        "adb_type_text",
+        lambda serial, text: {"serial": serial, "text": text},
+    )
+
+    assert server_module.type_text("emulator-5554", "你好")["text"] == "你好"
+
+
+def test_keyevent_tool_delegates(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(
+        server_module,
+        "adb_keyevent",
+        lambda serial, key: {"serial": serial, "key": key},
+    )
+
+    assert server_module.keyevent("emulator-5554", "back")["key"] == "back"

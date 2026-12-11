@@ -129,3 +129,40 @@ def test_submit_batch_uses_scheduler(monkeypatch) -> None:
     assert EmuLens().submit_batch(["a", "b"]) == ["t1", "t2"]
     assert captured["scheduler"] is scheduler
     assert captured["serials"] == ["a", "b"]
+
+def test_swipe_delegates(monkeypatch) -> None:
+    monkeypatch.setattr(
+        sdk_module,
+        "adb_swipe",
+        lambda serial, x1, y1, x2, y2, **kwargs: {
+            "serial": serial,
+            "from": [x1, y1],
+            "to": [x2, y2],
+            "duration_ms": kwargs.get("duration_ms", 300),
+        },
+    )
+
+    result = EmuLens().swipe("emulator-5554", 1, 2, 3, 4, duration_ms=500)
+
+    assert result["to"] == [3, 4]
+    assert result["duration_ms"] == 500
+
+
+def test_type_text_delegates(monkeypatch) -> None:
+    monkeypatch.setattr(
+        sdk_module,
+        "adb_type_text",
+        lambda serial, text: {"serial": serial, "text": text},
+    )
+
+    assert EmuLens().type_text("emulator-5554", "hello")["text"] == "hello"
+
+
+def test_keyevent_delegates(monkeypatch) -> None:
+    monkeypatch.setattr(
+        sdk_module,
+        "adb_keyevent",
+        lambda serial, key: {"serial": serial, "key": key},
+    )
+
+    assert EmuLens().keyevent("emulator-5554", "back")["key"] == "back"

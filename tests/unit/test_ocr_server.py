@@ -291,3 +291,64 @@ def test_tap_text_rejects_unknown_mode(monkeypatch) -> None:
 
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_swipe_endpoint(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "swipe",
+        lambda serial, x1, y1, x2, y2, *, duration_ms=300: {
+            "serial": serial,
+            "from": [x1, y1],
+            "to": [x2, y2],
+            "duration_ms": duration_ms,
+            "status": "success",
+        },
+    )
+
+    response = client.post(
+        "/devices/emulator-5554/swipe",
+        json={"x1": 10, "y1": 900, "x2": 10, "y2": 200, "duration_ms": 500},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["duration_ms"] == 500
+    assert response.json()["from"] == [10, 900]
+
+
+def test_type_text_endpoint(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "type_text",
+        lambda serial, text: {"serial": serial, "text": text, "status": "success"},
+    )
+
+    response = client.post("/devices/emulator-5554/type_text", json={"text": "hello"})
+
+    assert response.status_code == 200
+    assert response.json()["text"] == "hello"
+
+
+def test_type_text_empty_returns_400(monkeypatch) -> None:
+    def reject(serial: str, text: str) -> dict:
+        raise ValueError("输入文本不能为空")
+
+    monkeypatch.setattr(server_module, "type_text", reject)
+
+    response = client.post("/devices/emulator-5554/type_text", json={"text": ""})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_keyevent_endpoint(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "keyevent",
+        lambda serial, key: {"serial": serial, "key": key, "status": "success"},
+    )
+
+    response = client.post("/devices/emulator-5554/keyevent", json={"key": "back"})
+
+    assert response.status_code == 200
+    assert response.json()["key"] == "back"

@@ -6,8 +6,11 @@ from pathlib import Path
 from typing import Any
 
 from emulens.adb_capture import _safe_serial, capture_screenshot
+from emulens.adb_input import keyevent as adb_keyevent
+from emulens.adb_input import swipe as adb_swipe
 from emulens.adb_input import tap as adb_tap
 from emulens.adb_input import tap_text as adb_tap_text
+from emulens.adb_input import type_text as adb_type_text
 from emulens.emulator_manager import EmulatorManager
 from emulens.flows import run_flow as run_flow_file
 from emulens.ocr import get_ocr_engine
@@ -62,6 +65,17 @@ class EmuLens:
 
     def tap_text(self, serial: str, keyword: str, **kwargs: Any) -> dict[str, Any]:
         return adb_tap_text(serial, keyword, output_dir=self._output_dir, **kwargs)
+
+    def swipe(
+        self, serial: str, x1: int, y1: int, x2: int, y2: int, **kwargs: Any
+    ) -> dict[str, Any]:
+        return adb_swipe(serial, x1, y1, x2, y2, **kwargs)
+
+    def type_text(self, serial: str, text: str, **kwargs: Any) -> dict[str, Any]:
+        return adb_type_text(serial, text, **kwargs)
+
+    def keyevent(self, serial: str, key: str | int, **kwargs: Any) -> dict[str, Any]:
+        return adb_keyevent(serial, key, **kwargs)
 
     def run_flow(
         self,

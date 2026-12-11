@@ -87,6 +87,9 @@ Endpoints:
 - `POST /devices/{serial}/capture` — capture a device
 - `POST /devices/{serial}/tap` — tap screen coordinates
 - `POST /devices/{serial}/tap_text` — capture, locate text and tap it
+- `POST /devices/{serial}/swipe` — swipe between two coordinates
+- `POST /devices/{serial}/type_text` — type text into the focused field; non-ASCII needs ADBKeyboard
+- `POST /devices/{serial}/keyevent` — send a key event (`back`/`home`/`enter`/`menu`/`tab` or a keycode)
 - `POST /ocr` — upload an image for OCR (multipart field `file`)
 - `POST /ocr/capture?serial=` — capture then OCR
 - `POST /ocr/batch` — submit batch device OCR tasks
@@ -101,7 +104,7 @@ curl -X POST "http://127.0.0.1:8000/ocr/capture?serial=emulator-5554"
 
 ## 8. MCP server
 
-Exposes fifteen stdio tools: `list_devices`, `get_device_info`, `capture_screen`, `ocr_image`, `ocr_device`, `ocr_batch`, `find_text`, `find_text_coordinates`, `tap`, `tap_text`, `run_flow`, `list_flows`, `read_flow`, `write_flow`, `get_task_status`. See [docs/mcp.md](docs/mcp.md).
+Exposes eighteen stdio tools: `list_devices`, `get_device_info`, `capture_screen`, `ocr_image`, `ocr_device`, `ocr_batch`, `find_text`, `find_text_coordinates`, `tap`, `tap_text`, `swipe`, `type_text`, `keyevent`, `run_flow`, `list_flows`, `read_flow`, `write_flow`, `get_task_status`. See [docs/mcp.md](docs/mcp.md).
 
 ```bash
 uv run emulens-mcp
