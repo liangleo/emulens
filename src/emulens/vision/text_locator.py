@@ -47,24 +47,27 @@ def find_text(
     return matches
 
 
-def find_text_center(
-    items: list[dict[str, Any]], keyword: str, **kwargs: Any
-) -> list[int] | None:
-    matches = find_text(items, keyword, **kwargs)
-    if not matches:
-        return None
-
-    center = matches[0].get("center")
+def item_center(item: dict[str, Any]) -> list[int] | None:
+    center = item.get("center")
     if center:
         return list(center)
 
-    bbox = matches[0].get("bbox")
+    bbox = item.get("bbox")
     if bbox:
         return [
             round(sum(point[0] for point in bbox) / len(bbox)),
             round(sum(point[1] for point in bbox) / len(bbox)),
         ]
     return None
+
+
+def find_text_center(
+    items: list[dict[str, Any]], keyword: str, **kwargs: Any
+) -> list[int] | None:
+    matches = find_text(items, keyword, **kwargs)
+    if not matches:
+        return None
+    return item_center(matches[0])
 
 
 def sort_text_items(

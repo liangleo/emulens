@@ -232,3 +232,8 @@ output/
 # 项目级模型资产（体积大，按需单独管理）
 models/*
 !models/.gitkeep
+
+# 本地流程库（MCP write_flow 目标）；模板见 examples/flows/
+flows/*
+!flows/.gitkeep
+

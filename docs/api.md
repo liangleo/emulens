@@ -54,6 +54,8 @@
 | GET | `/devices` | 设备列表 |
 | GET | `/devices/{serial}` | 设备型号、分辨率、Android 版本 |
 | POST | `/devices/{serial}/capture` | 截图到 `output/` |
+| POST | `/devices/{serial}/tap` | 按坐标点击 |
+| POST | `/devices/{serial}/tap_text` | 截图识别并点击匹配文本 |
 | POST | `/ocr` | 上传图片识别（multipart，字段 `file`） |
 | POST | `/ocr/capture?serial=` | 截图并识别 |
 | POST | `/ocr/batch` | 批量提交设备识别任务 |
@@ -146,6 +148,69 @@ curl -s -X POST http://127.0.0.1:8000/devices/127.0.0.1:5561/capture
 ```
 
 错误：`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+
+## POST /devices/{serial}/tap
+
+请求：
+
+```json
+{"x": 360, "y": 640}
+```
+
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"x":360,"y":640}' \
+  http://127.0.0.1:8000/devices/127.0.0.1:5561/tap
+```
+
+响应 `200`：
+
+```json
+{"serial": "127.0.0.1:5561", "x": 360, "y": 640, "status": "success"}
+```
+
+坐标单位是设备屏幕像素。错误：`400 INVALID_REQUEST`（坐标为负）、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+
+## POST /devices/{serial}/tap_text
+
+请求（`mode`、`region` 等字段可选）：
+
+```json
+{
+  "keyword": "确定",
+  "mode": "contains",
+  "ignore_case": false,
+  "min_confidence": 0.9,
+  "region": [0, 1000, 720, 280]
+}
+```
+
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"keyword":"确定"}' \
+  http://127.0.0.1:8000/devices/127.0.0.1:5561/tap_text
+```
+
+响应 `200`：
+
+```json
+{
+  "serial": "127.0.0.1:5561",
+  "keyword": "确定",
+  "text": "确定",
+  "x": 360,
+  "y": 1180,
+  "status": "success"
+}
+```
+
+流程：截图保存到 `output/` → OCR（可带 `region`）→ 定位第一个可点击匹配 → 点击其中心。参数含义与 `/vision/find` 相同。
+
+错误：
+
+- `404 TEXT_NOT_FOUND`：未找到包含坐标的匹配文本
+- `400 INVALID_REQUEST`：未知匹配模式或 `region` 长度不为 4
+- `404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`、`500 OCR_FAILED`
 
 ## POST /ocr
 
@@ -386,5 +451,6 @@ curl -s -X POST -H "Content-Type: application/json" \
 | `ADB_ERROR` | 500 | 其他 ADB 错误 |
 | `TASK_QUEUE_FULL` | 503 | 任务队列已满 |
 | `TASK_FAILED` | 409 | 任务执行失败 |
+| `TEXT_NOT_FOUND` | 404 | 未找到可点击的文本 |
 
 完整客户端示例见 [examples/api_client.py](../examples/api_client.py)；MCP 工具见 [mcp.md](mcp.md)。

@@ -12,6 +12,12 @@ from emulens.adb_capture import (
 )
 from emulens.adb_capture import get_device_info as adb_device_info
 from emulens.adb_capture import list_devices as adb_list_devices
+from emulens.adb_input import tap as adb_tap
+from emulens.adb_input import tap_text as adb_tap_text
+from emulens.flows import run_flow as run_flow_file
+from emulens.flows.store import list_flows as list_flow_files
+from emulens.flows.store import read_flow as read_flow_text
+from emulens.flows.store import write_flow as save_flow
 from emulens.ocr import get_ocr_engine
 from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch
@@ -107,6 +113,54 @@ def find_text_coordinates(
             list(item["center"]) for item in matches if item.get("center")
         ]
     }
+
+
+@mcp.tool()
+def tap(serial: str, x: int, y: int) -> dict:
+    """点击设备屏幕坐标（像素）。"""
+    return adb_tap(serial, x, y)
+
+
+@mcp.tool()
+def tap_text(
+    serial: str,
+    keyword: str,
+    mode: str = "contains",
+    ignore_case: bool = False,
+    min_confidence: float | None = None,
+) -> dict:
+    """截图识别并点击第一个匹配文本的中心坐标。"""
+    return adb_tap_text(
+        serial,
+        keyword,
+        mode=mode,
+        ignore_case=ignore_case,
+        min_confidence=min_confidence,
+    )
+
+
+@mcp.tool()
+def list_flows() -> dict:
+    """列出流程库中的 YAML 文件（默认 flows/，可用 EMULENS_FLOWS_DIR 覆盖）。"""
+    return {"flows": list_flow_files()}
+
+
+@mcp.tool()
+def read_flow(path: str) -> dict:
+    """读取流程 YAML 原文，用于修改前查看。"""
+    return {"path": path, "content": read_flow_text(path)}
+
+
+@mcp.tool()
+def write_flow(path: str, content: str) -> dict:
+    """创建或覆盖流程 YAML；写入前校验语法与动作，返回 name 与步骤数。"""
+    return save_flow(path, content)
+
+
+@mcp.tool()
+def run_flow(path: str, serial: str, variables: dict[str, str] | None = None) -> dict:
+    """执行声明式 YAML 流程文件，返回每步状态、耗时与报告路径。"""
+    return run_flow_file(path, serial=serial, variables=variables)
 
 
 @mcp.tool()

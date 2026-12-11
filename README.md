@@ -85,6 +85,8 @@ Endpoints:
 - `GET /devices` — ADB device list
 - `GET /devices/{serial}` — model, resolution and Android version
 - `POST /devices/{serial}/capture` — capture a device
+- `POST /devices/{serial}/tap` — tap screen coordinates
+- `POST /devices/{serial}/tap_text` — capture, locate text and tap it
 - `POST /ocr` — upload an image for OCR (multipart field `file`)
 - `POST /ocr/capture?serial=` — capture then OCR
 - `POST /ocr/batch` — submit batch device OCR tasks
@@ -99,13 +101,24 @@ curl -X POST "http://127.0.0.1:8000/ocr/capture?serial=emulator-5554"
 
 ## 8. MCP server
 
-Exposes nine stdio tools: `list_devices`, `get_device_info`, `capture_screen`, `ocr_image`, `ocr_device`, `ocr_batch`, `find_text`, `find_text_coordinates`, `get_task_status`. See [docs/mcp.md](docs/mcp.md).
+Exposes fifteen stdio tools: `list_devices`, `get_device_info`, `capture_screen`, `ocr_image`, `ocr_device`, `ocr_batch`, `find_text`, `find_text_coordinates`, `tap`, `tap_text`, `run_flow`, `list_flows`, `read_flow`, `write_flow`, `get_task_status`. See [docs/mcp.md](docs/mcp.md).
 
 ```bash
 uv run emulens-mcp
 ```
 
 The repository's `.mcp.json` registers the server, so harnesses such as Claude Code can use it as soon as the project is opened.
+
+### Declarative flows
+
+Test suites can describe device flows in YAML and run them through `emulens-flow` or the `run_flow` MCP tool:
+
+```bash
+uv run emulens-flow flows/example/example-suite.yaml --serial 192.168.10.26:5561 \
+  --var name=demo
+```
+
+Steps: `wait_text`, `wait_gone`, `assert_text`, `tap_text`, `tap`, `swipe`, `type_text`, `keyevent`, `screenshot`, `sleep`, `launch_app`, `clear_text`, `flow`, `repeat`. Compose suites with `flow` (see `examples/flows/example-suite.yaml`). Reports and failure screenshots go to `output/flows/`. Coordinates use a `resolution` base (default `720x1280`) and scale to the device automatically. Templates live in `examples/flows/` (setup copies them to `flows/example/`); your own flows live in `flows/` (local, gitignored; MCP `list_flows` / `read_flow` / `write_flow`). See [docs/flows.md](docs/flows.md).
 
 ## 9. Batch tasks and benchmark
 

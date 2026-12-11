@@ -59,6 +59,54 @@ def test_ocr_device_captures_then_recognizes(engine, monkeypatch, tmp_path: Path
     assert engine.calls[0][1] == {"serial": "192.168.1.2:5555"}
 
 
+def test_tap_delegates(monkeypatch) -> None:
+    monkeypatch.setattr(
+        sdk_module,
+        "adb_tap",
+        lambda serial, x, y: {"serial": serial, "x": x, "y": y},
+    )
+
+    assert EmuLens().tap("emulator-5554", 3, 4) == {
+        "serial": "emulator-5554",
+        "x": 3,
+        "y": 4,
+    }
+
+
+def test_tap_text_uses_output_dir(monkeypatch, tmp_path: Path) -> None:
+    captured: dict = {}
+
+    def fake_tap_text(serial, keyword, **kwargs):
+        captured.update(serial=serial, keyword=keyword, **kwargs)
+        return {"status": "success"}
+
+    monkeypatch.setattr(sdk_module, "adb_tap_text", fake_tap_text)
+
+    EmuLens(output_dir=tmp_path).tap_text("emulator-5554", "确定")
+
+    assert captured == {
+        "serial": "emulator-5554",
+        "keyword": "确定",
+        "output_dir": tmp_path,
+    }
+
+
+def test_run_flow_uses_output_dir(monkeypatch, tmp_path: Path) -> None:
+    captured: dict = {}
+
+    def fake_run_flow(path, **kwargs):
+        captured.update(path=path, **kwargs)
+        return {"status": "success"}
+
+    monkeypatch.setattr(sdk_module, "run_flow_file", fake_run_flow)
+
+    EmuLens(output_dir=tmp_path).run_flow("flows/a.yaml", serial="s")
+
+    assert captured["path"] == "flows/a.yaml"
+    assert captured["serial"] == "s"
+    assert captured["output_dir"] == tmp_path / "flows"
+
+
 def test_find_text_coordinates(engine) -> None:
     client = EmuLens()
 

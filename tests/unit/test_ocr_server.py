@@ -221,3 +221,73 @@ def test_task_submit_queue_full_returns_503(monkeypatch) -> None:
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "TASK_QUEUE_FULL"
+
+
+def test_tap_endpoint(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "tap",
+        lambda serial, x, y: {"serial": serial, "x": x, "y": y, "status": "success"},
+    )
+
+    response = client.post("/devices/emulator-5554/tap", json={"x": 10, "y": 20})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "serial": "emulator-5554",
+        "x": 10,
+        "y": 20,
+        "status": "success",
+    }
+
+
+def test_tap_endpoint_rejects_invalid_coordinates(monkeypatch) -> None:
+    def reject(serial, x, y):
+        raise ValueError(f"坐标必须为非负整数：({x}, {y})")
+
+    monkeypatch.setattr(server_module, "tap", reject)
+
+    response = client.post("/devices/emulator-5554/tap", json={"x": -1, "y": 20})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_tap_text_endpoint(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "tap_text",
+        lambda *args, **kwargs: {
+            "serial": "emulator-5554",
+            "keyword": "确定",
+            "x": 1,
+            "y": 2,
+            "status": "success",
+        },
+    )
+
+    response = client.post("/devices/emulator-5554/tap_text", json={"keyword": "确定"})
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "success"
+
+
+def test_tap_text_not_found_returns_404(monkeypatch) -> None:
+    def missing(*args, **kwargs):
+        raise RuntimeError("未找到文本：确定")
+
+    monkeypatch.setattr(server_module, "tap_text", missing)
+
+    response = client.post("/devices/emulator-5554/tap_text", json={"keyword": "确定"})
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "TEXT_NOT_FOUND"
+
+
+def test_tap_text_rejects_unknown_mode(monkeypatch) -> None:
+    response = client.post(
+        "/devices/emulator-5554/tap_text", json={"keyword": "x", "mode": "regex"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"

@@ -1,0 +1,135 @@
+# 声明式 YAML 流程
+
+EmuLens 提供通用流程 runner：用 YAML 描述「等待、断言、点击、滑动、输入」，由各游戏/测试项目维护自己的流程文件。EmuLens 不含任何游戏逻辑。
+
+- 流程库目录：默认 `flows/`，可用 `EMULENS_FLOWS_DIR` 覆盖；`flows/` 是本地运行库（内容不提交 Git，仅保留目录），模板放在 `examples/flows/`
+- 变量：内置 `{serial}`，其余通过 `--var KEY=VALUE` 传入
+- 报告：`output/flows/<name>-<timestamp>.json`；失败时自动截图 `output/flows/<name>-fail-<n>.png`
+
+## 文件格式
+
+```yaml
+name: my-game-smoke            # 必填
+description: 冒烟流程           # 可选
+serial: "{serial}"             # 可选，默认取 --serial
+resolution: [720, 1280]        # 可选，坐标基准，默认 720x1280
+defaults:                      # 可选，步骤默认值
+  timeout: 15
+  interval: 1.0
+steps:
+  - action: wait_text
+    keyword: 开始游戏
+    timeout: 30
+  - action: tap_text
+    keyword: 开始游戏
+  - action: type_text
+    text: "{account}"
+```
+
+## 动作
+
+| action | 参数 | 说明 |
+|---|---|---|
+| `wait_text` | `keyword, mode?, ignore_case?, min_confidence?, region?, timeout?, interval?` | 轮询 OCR 直到出现 |
+| `wait_gone` | 同上 | 轮询直到消失 |
+| `assert_text` | 同上 | 同等待；失败信息标记为断言 |
+| `tap_text` | 同上 | 等到出现后点击第一个匹配中心 |
+| `tap` | `x, y` | 坐标点击（设备像素） |
+| `swipe` | `from: [x,y], to: [x,y], duration_ms?` | 滑动 |
+| `type_text` | `text` | 输入文本：ASCII 走 `input text`（空格转 `%s`），非 ASCII 走 ADBKeyboard 广播 |
+| `keyevent` | `key` | `back` / `home` / `enter` / `menu` / `tab` 或数字键值 |
+| `screenshot` | `path?` | 截图，默认 `output/flows/<name>-<n>.png` |
+| `sleep` | `seconds` | 固定等待，仅用于明确的时长段 |
+| `launch_app` | `package` | 通过 Launcher 启动应用（如 `cn.xkfk.games.starwars`） |
+| `clear_text` | `count?` | 光标移到末尾并退格 `count` 次（默认 32） |
+| `flow` | `path, variables?` | 执行子流程（相对路径按当前流程文件所在目录解析） |
+| `repeat` | `times, steps, interval?` | 重复执行一组步骤 `times` 次，每次间隔 `interval` 秒 |
+
+`mode` 与 `/vision/find` 一致：`contains`（默认）、`exact`、`fuzzy`（相似度 ≥ 0.6）。`region` 为 `[x, y, w, h]`，坐标相对原图。
+
+### 分辨率适配
+
+- 流程中的 `tap` / `swipe` 坐标按 `resolution`（默认 `720x1280`）编写；运行时读取设备实际分辨率（`wm size`，优先 Override size）并按比例缩放。
+- `tap_text` 使用 OCR 返回的设备像素坐标，不做缩放。
+- 流程默认按竖屏编写；横屏设备需要用横屏坐标重新编写或调整 `resolution`。
+
+## 给非开发同学的建议
+
+- 只用 `wait_text` / `tap_text` 推进流程，不要用固定 `sleep` 猜界面。
+- 文案以客户端实际显示为准；OCR 会把多行文本拆成多条，优先用短关键词匹配（`contains`）。
+- 按钮位置不固定时使用 `tap_text`，不要写死坐标。
+- 修改后先运行一次短流程验证；失败报告里能看到失败步骤、耗时和现场截图。
+- 流程文件放在 `flows/<项目>/` 下便于管理。
+
+## CLI
+
+```bash
+uv run emulens-flow flows/example/example-suite.yaml --serial <serial> --var name=demo
+```
+
+退出码：成功 `0`，流程失败 `1`。报告路径会打印在最后一行。
+
+## MCP
+
+| Tool | 参数 | 说明 |
+|---|---|---|
+| `list_flows` | — | 列出流程库中的 YAML |
+| `read_flow` | `path` | 读取流程原文 |
+| `write_flow` | `path, content` | 创建/覆盖，写入前校验语法与动作 |
+| `run_flow` | `path, serial, variables?` | 执行流程，返回步骤报告 |
+
+Agent 可以据此「新建流程 → 校验 → 执行」；`write_flow` 只允许写入 `flows/` 目录（防误写其他文件）。
+
+## 组合测试套件
+
+流程可以拆分为可复用模块，再用 `flow` 步骤叠加执行（共享 serial 与变量，子流程报告单独落盘）：
+
+```yaml
+# flows/<项目>/capture-suite.yaml（示意）
+name: my-game-capture-suite
+steps:
+  - action: flow
+    path: launch.yaml                 # 启动
+  - action: flow
+    path: login.yaml                  # 老号登录
+  - action: flow
+    path: capture.yaml                # 采集
+```
+
+可选阶段（如新手引导，只有新号才有）建议用**独立套件**表达，而不是在 YAML 里加条件：
+
+```yaml
+# flows/<项目>/new-account-suite.yaml（示意）
+name: my-game-new-account-suite
+steps:
+  - action: flow
+    path: launch.yaml
+  - action: flow
+    path: register.yaml               # 一键注册
+  - action: flow
+    path: tutorial.yaml               # 新手引导（仅新号）
+  - action: flow
+    path: capture.yaml
+```
+
+- 路径相对当前流程文件所在目录解析；也可写绝对路径。
+- 子流程继承父流程变量，`variables` 可覆盖；循环引用会被拒绝。
+- 任一步失败即终止，父报告中的 `flow` 步骤带子流程报告路径。
+- 顶层步骤加 `optional: true` 表示可选：失败（含缺少变量）时记为 `skipped` 并继续，适合「只有新号才出现的引导」「实名弹窗」等场景。
+
+## 示例模板与本地流程库
+
+- `examples/flows/`：随仓库提交的模板（`demo.yaml`、`example-suite.yaml`、README）
+- 安装时 `scripts/setup.sh` 会把 `examples/flows` 复制到 `flows/example/`
+- `flows/`：本地运行库，内容不提交 Git（仅保留目录）；自己的项目流程放 `flows/<项目>/`，例如本机开发的 `flows/starwars/`
+
+```bash
+# 安装后运行模板
+uv run emulens-flow flows/example/example-suite.yaml --serial <serial> --var name=demo
+```
+
+模板演示了全部动作（等待、点击、滑动、输入、按键、循环、条件点击、截图）与 `flow` 组合方式。真实项目（如 starwars rtplab 采集）的流程属于用户数据，只保留在本地 `flows/` 下。
+
+## 边界
+
+v1 不支持条件分支、HTTP/Shell 步骤和断言库；流程组合用 `flow`，循环用 `repeat`。外部准备与校验留在项目脚本/Makefile，runner 只做设备视觉与操作。

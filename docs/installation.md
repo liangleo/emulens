@@ -108,6 +108,24 @@ uv run emulens-mcp           # stdio MCP server
 
 `.mcp.json` already registers the MCP server; restart your harness after cloning so it picks up the configuration. See [docs/mcp.md](mcp.md) and [docs/api.md](api.md).
 
+## 8. Optional: non-ASCII input (ADBKeyboard)
+
+`type_text` sends ASCII text through `adb shell input text`. Chinese and other non-ASCII text needs [ADBKeyboard](https://github.com/senzhk/ADBKeyBoard) (MIT):
+
+1. Download `ADBKeyboard.apk` from <https://github.com/senzhk/ADBKeyBoard/raw/master/ADBKeyboard.apk>.
+2. Put it in `examples/ime/ADBKeyboard.apk` (a copy is already included in this repository).
+3. Install and enable it on a device:
+
+```bash
+bash scripts/setup-adbkeyboard.sh <serial>
+```
+
+`type_text` detects enabled IMEs and uses `ADB_INPUT_TEXT` broadcasts for non-ASCII text. To restore the original keyboard:
+
+```bash
+adb -s <serial> shell ime set com.android.inputmethod.pinyin/.InputService
+```
+
 ## Upgrade
 
 ```bash

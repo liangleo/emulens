@@ -6,7 +6,10 @@ from pathlib import Path
 from typing import Any
 
 from emulens.adb_capture import _safe_serial, capture_screenshot
+from emulens.adb_input import tap as adb_tap
+from emulens.adb_input import tap_text as adb_tap_text
 from emulens.emulator_manager import EmulatorManager
+from emulens.flows import run_flow as run_flow_file
 from emulens.ocr import get_ocr_engine
 from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch as submit_batch_tasks
@@ -53,6 +56,26 @@ class EmuLens:
             for item in self.find_text(image, keyword, **kwargs)
             if item.get("center")
         ]
+
+    def tap(self, serial: str, x: int, y: int) -> dict[str, Any]:
+        return adb_tap(serial, x, y)
+
+    def tap_text(self, serial: str, keyword: str, **kwargs: Any) -> dict[str, Any]:
+        return adb_tap_text(serial, keyword, output_dir=self._output_dir, **kwargs)
+
+    def run_flow(
+        self,
+        path: str | Path,
+        *,
+        serial: str,
+        variables: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        return run_flow_file(
+            path,
+            serial=serial,
+            variables=variables,
+            output_dir=self._output_dir / "flows",
+        )
 
     def submit_batch(
         self, serials: list[str], *, output_dir: str | Path | None = None

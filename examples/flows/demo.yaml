@@ -1,0 +1,50 @@
+# 示例流程：演示常用动作与变量
+# 坐标基准 720x1280，运行时按设备实际分辨率自动缩放。
+name: demo
+description: EmuLens 流程动作示例
+serial: "{serial}"
+resolution: [720, 1280]
+defaults:
+  timeout: 15
+  interval: 1.0
+steps:
+  # 等文本出现后点击其中心
+  - action: wait_text
+    keyword: 设置
+  - action: tap_text
+    keyword: 设置
+
+  # 固定坐标点击（720x1280 基准）
+  - action: tap
+    x: 360
+    y: 640
+
+  # 滑动
+  - action: swipe
+    from: [360, 900]
+    to: [360, 400]
+    duration_ms: 300
+
+  # 输入文本（仅 ASCII，空格自动转 %s）
+  - action: type_text
+    text: "hello {name}"
+
+  # 按键（back/home/enter/menu/tab 或数字键值）
+  - action: keyevent
+    key: back
+
+  # 循环：仅当「确定」可见时点击
+  - action: repeat
+    times: 3
+    interval: 0.5
+    steps:
+      - action: tap
+        x: 360
+        y: 640
+        when_text: 确定
+
+  # 截图与固定等待
+  - action: screenshot
+    path: output/flows/demo.png
+  - action: sleep
+    seconds: 1

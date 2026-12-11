@@ -92,6 +92,8 @@ uv run emulens-server
 - `GET /devices`：ADB 设备列表
 - `GET /devices/{serial}`：设备型号、分辨率与 Android 版本
 - `POST /devices/{serial}/capture`：设备截图
+- `POST /devices/{serial}/tap`：按坐标点击
+- `POST /devices/{serial}/tap_text`：截图识别并点击匹配文本
 - `POST /ocr`：上传图片进行 OCR（multipart 字段名 `file`）
 - `POST /ocr/capture`：指定 `serial`，先截图再识别
 - `POST /ocr/batch`：批量提交设备识别任务
@@ -108,13 +110,24 @@ curl -X POST "http://127.0.0.1:8000/ocr/capture?serial=emulator-5554"
 
 ## 8. MCP 服务器
 
-通过 stdio 暴露 `list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`get_task_status` 九个工具，详见 [docs/mcp.md](docs/mcp.md)：
+通过 stdio 暴露 `list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`tap`、`tap_text`、`run_flow`、`list_flows`、`read_flow`、`write_flow`、`get_task_status` 共 15 个工具，详见 [docs/mcp.md](docs/mcp.md)：
 
 ```bash
 uv run emulens-mcp
 ```
 
 项目根目录的 `.mcp.json` 已注册该服务，Claude Code 等 harness 打开本项目后即可直接调用。
+
+### 声明式流程
+
+测试套件用 YAML 描述设备流程，通过 `emulens-flow` 或 MCP `run_flow` 执行：
+
+```bash
+uv run emulens-flow flows/example/example-suite.yaml --serial 192.168.10.26:5561 \
+  --var name=demo
+```
+
+动作：`wait_text`、`wait_gone`、`assert_text`、`tap_text`、`tap`、`swipe`、`type_text`、`keyevent`、`screenshot`、`sleep`、`launch_app`、`clear_text`、`flow`、`repeat`。用 `flow` 组合测试套件（参考 `examples/flows/example-suite.yaml`）。报告与失败截图写入 `output/flows/`；坐标按 `resolution` 基准（默认 `720x1280`）编写，运行时自动缩放；模板在 `examples/flows/`（安装时复制到 `flows/example/`），自己的流程放在 `flows/`（本地运行库、不提交 Git；MCP `list_flows` / `read_flow` / `write_flow` 管理）。详见 [docs/flows.md](docs/flows.md)。
 
 ## 9. 批量任务与基准
 

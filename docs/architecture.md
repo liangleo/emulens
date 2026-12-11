@@ -8,7 +8,7 @@
 
 > 图示源文件为 `docs/diagrams/*.drawio.svg`，可用 draw.io 直接打开编辑。
 
-原则：上层入口只依赖 `emulens.ocr.get_ocr_engine()` 与 `emulens.adb_capture` 的公开函数；OCR 引擎不感知 HTTP/MCP/CLI；Provider 不感知业务入口。
+原则：上层入口只依赖 `emulens.ocr.get_ocr_engine()` 与 `emulens.adb_capture`、`emulens.adb_input` 的公开函数；OCR 引擎不感知 HTTP/MCP/CLI；Provider 不感知业务入口。
 
 ## 2. 模块职责
 
@@ -19,17 +19,19 @@
 | PaddleOCR Provider | `src/emulens/ocr/providers/paddleocr_provider.py` | 模型懒加载、模型目录环境变量、3.x 结果归一化 | paddleocr、base |
 | 图片处理 | `src/emulens/image_processor.py` | OpenCV 读图、等比降采样、保存 | cv2 |
 | ADB | `src/emulens/adb_capture.py` | 设备列表、设备信息（型号/分辨率/Android 版本）、单/批量截图、PNG 魔数校验、超时与错误翻译 | subprocess |
+| 输入操作 | `src/emulens/adb_input.py` | 坐标点击、滑动、文本输入、按键、按识别文本定位并点击 | adb_capture、ocr、text_locator |
+| 流程引擎 | `src/emulens/flows/` | YAML 解析与校验、变量替换、步骤执行、报告与失败截图；流程库 list/read/write | adb_input、adb_capture、ocr、text_locator、pyyaml |
 | 设备管理 | `src/emulens/emulator_manager.py` | 在线过滤、serial 校验的薄封装 | adb_capture |
 | 调度器 | `src/emulens/scheduler/scheduler.py` | 有界队列、单 worker 串行执行、任务状态/重试/统计 | queue、threading |
 | 任务操作 | `src/emulens/scheduler/operations.py` | OCR 与截图识别的任务构建 | scheduler、ocr、adb_capture |
 | 文本定位 | `src/emulens/vision/text_locator.py` | 关键词查找（contains/exact/fuzzy）、中心点、阅读顺序排序 | 标准库 |
 | CLI | `src/emulens/cli.py` | `emulens-ocr` 入口 | ocr |
 | HTTP API | `src/emulens/ocr_server.py` | 健康、设备、截图、OCR、批量与异步任务；统一错误结构 | ocr、scheduler、adb_capture、fastapi |
-| MCP | `src/emulens/mcp_server.py` | `ocr_image`、`adb_list_devices`、`ocr_capture` 工具 | ocr、adb_capture、mcp |
+| MCP | `src/emulens/mcp_server.py` | 设备、截图、OCR、文本定位与点击共 11 个工具 | ocr、adb_capture、adb_input、scheduler、mcp |
 
 依赖规则：
 
-- `image_processor` 与 `adb_capture` 不依赖 OCR 相关模块。
+- `image_processor` 与 `adb_capture` 不依赖 OCR 相关模块；`adb_input` 是唯一同时依赖 ADB 与 OCR 的视觉动作层。
 - `providers` 不依赖 `engine`、`ocr_server`、`mcp_server`。
 - 跨层共享的数据结构只有 `TextItem`（provider 输出）和 `predict()` 的标准结果（对外契约）。
 
@@ -123,6 +125,7 @@
 ```
 src/emulens/
 ├── adb_capture.py
+├── adb_input.py
 ├── emulator_manager.py
 ├── image_processor.py
 ├── cli.py

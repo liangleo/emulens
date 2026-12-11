@@ -1,0 +1,9 @@
+# 示例组合套件：用 flow 步骤复用子流程
+name: example-suite
+description: 组合示例（demo 子流程）
+serial: "{serial}"
+steps:
+  - action: flow
+    path: demo.yaml
+    variables:
+      name: suite

@@ -10,6 +10,7 @@ from emulens.adb_capture import (
     capture_screenshot,
     capture_screenshots,
     get_device_info,
+    get_screen_size,
     list_devices,
 )
 
@@ -110,6 +111,33 @@ def test_get_device_info_missing_values_are_none(monkeypatch) -> None:
     assert info["model"] == "Pixel 8"
     assert info["android_version"] is None
     assert info["resolution"] is None
+
+
+def test_get_screen_size_prefers_override(monkeypatch) -> None:
+    output = b"Physical size: 1080x2400\nOverride size: 720x1600\n"
+    monkeypatch.setattr(
+        "emulens.adb_capture.subprocess.run", lambda *a, **k: _completed(output)
+    )
+
+    assert get_screen_size("emulator-5554") == (720, 1600)
+
+
+def test_get_screen_size_falls_back_to_physical(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "emulens.adb_capture.subprocess.run",
+        lambda *a, **k: _completed(b"Physical size: 720x1280\n"),
+    )
+
+    assert get_screen_size("emulator-5554") == (720, 1280)
+
+
+def test_get_screen_size_missing_raises(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "emulens.adb_capture.subprocess.run", lambda *a, **k: _completed(b"")
+    )
+
+    with pytest.raises(RuntimeError, match="分辨率"):
+        get_screen_size("emulator-5554")
 
 
 def test_capture_screenshots_isolates_failures(monkeypatch, tmp_path: Path) -> None:

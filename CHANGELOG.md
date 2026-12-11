@@ -12,6 +12,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - `EMULENS_MAX_IMAGE_SIZE` configures the downscaling limit; `0` disables downscaling.
 - `OCREngine` accepts explicit `provider` and `max_image_size` overrides for embedding and tests.
 - Batch screenshot tasks log per-device outcome and duration (`emulens-adb --all -v`).
+- Tap actions: `emulens.adb_input.tap(serial, x, y)` and `tap_text` (capture → OCR → locate → tap), exposed over HTTP (`/devices/{serial}/tap`, `/devices/{serial}/tap_text`), MCP (`tap`, `tap_text`) and the SDK (`EmuLens.tap`, `tap_text`).
+- Input actions `swipe`, `type_text` (ASCII) and `keyevent` in `emulens.adb_input`.
+- Declarative YAML flows: `emulens-flow` CLI and `EmuLens.run_flow` execute `wait_text`, `wait_gone`, `assert_text`, `tap_text`, `tap`, `swipe`, `type_text`, `keyevent`, `screenshot`, `sleep`, `launch_app`, `clear_text`, `flow` and `repeat` steps with variable substitution, per-step reports and failure screenshots (`output/flows/`).
+- MCP flow library tools `list_flows`, `read_flow`, `write_flow` (validated, restricted to `flows/`) and `run_flow`.
+- Flow composition: a `flow` step runs a sub-flow (paths relative to the parent file, inherited variables, cycle detection).
+- Flow `resolution` (default `720x1280`): `tap`/`swipe` coordinates scale to the device's actual screen size; `tap_text` uses device pixels already.
+- Optional top-level steps (`optional: true`): a failing step (including undefined variables) is recorded as `skipped` and the flow continues.
+- Non-ASCII `type_text` support through ADBKeyboard `ADB_INPUT_TEXT` broadcasts, with `scripts/setup-adbkeyboard.sh` to install and enable the IME; the APK and install notes live in `examples/ime/`.
+- Flow templates in `examples/flows/` (`demo.yaml`, `example-suite.yaml`); setup copies them to `flows/example/`. The `flows/` library itself is local user data and is gitignored.
 
 ## [1.0.0] - 2026-12-11
 

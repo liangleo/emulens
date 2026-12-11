@@ -95,6 +95,27 @@ def _safe_serial(serial: str) -> str:
     return _UNSAFE_SERIAL_RE.sub("_", serial)
 
 
+def get_screen_size(serial: str, timeout: int = 20) -> tuple[int, int]:
+    """Return the effective screen size, preferring the override size."""
+    output = _run_adb("-s", serial, "shell", "wm", "size", timeout=timeout).stdout.decode(
+        "utf-8", errors="replace"
+    )
+    physical = None
+    override = None
+    for line in output.splitlines():
+        line = line.strip()
+        if line.startswith("Physical size:"):
+            physical = line.split(":", 1)[1].strip()
+        elif line.startswith("Override size:"):
+            override = line.split(":", 1)[1].strip()
+
+    value = override or physical
+    if not value:
+        raise RuntimeError(f"无法读取设备分辨率：{serial}")
+    width, height = value.lower().split("x", 1)
+    return int(width), int(height)
+
+
 def capture_screenshots(
     serials: list[str],
     output_dir: str | Path = "output/captures",

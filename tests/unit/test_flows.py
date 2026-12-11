@@ -1,0 +1,628 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+import emulens.flows.runner as runner_module
+from emulens.flows import FlowError, load_flow, run_flow
+
+PNG = Path("shot.png")
+
+
+class FakeEngine:
+    def __init__(self, pages: list[list[dict]]) -> None:
+        self.pages = pages
+        self.calls = 0
+        self.regions: list = []
+
+    def predict(self, image, *, device=None, region=None) -> dict:
+        self.regions.append(region)
+        items = self.pages[min(self.calls, len(self.pages) - 1)]
+        self.calls += 1
+        return {"ocr": {"items": items}}
+
+
+def _item(text: str, center: list[int] | None = None) -> dict:
+    return {
+        "text": text,
+        "confidence": 0.99,
+        "bbox": None,
+        "center": center or [5, 5],
+    }
+
+
+@pytest.fixture
+def stubs(monkeypatch, tmp_path: Path) -> dict:
+    calls: dict = {
+        "tapped": [],
+        "swiped": [],
+        "typed": [],
+        "keys": [],
+        "captured": [],
+        "launched": [],
+        "cleared": [],
+    }
+
+    monkeypatch.setattr(
+        runner_module,
+        "capture_screenshot",
+        lambda serial, output, timeout=30: calls["captured"].append(str(output))
+        or Path(output),
+    )
+    monkeypatch.setattr(
+        runner_module,
+        "tap",
+        lambda serial, x, y: calls["tapped"].append((serial, x, y)),
+    )
+    monkeypatch.setattr(
+        runner_module,
+        "swipe",
+        lambda serial, x1, y1, x2, y2, **kwargs: calls["swiped"].append(
+            (x1, y1, x2, y2)
+        ),
+    )
+    monkeypatch.setattr(
+        runner_module, "type_text", lambda serial, text: calls["typed"].append(text)
+    )
+    monkeypatch.setattr(
+        runner_module, "keyevent", lambda serial, key: calls["keys"].append(key)
+    )
+    monkeypatch.setattr(
+        runner_module, "launch_app", lambda serial, package: calls["launched"].append(package)
+    )
+    monkeypatch.setattr(
+        runner_module,
+        "clear_text",
+        lambda serial, count=32: calls["cleared"].append(count),
+    )
+    monkeypatch.setattr(runner_module, "get_screen_size", lambda serial: (720, 1280))
+    monkeypatch.setattr(runner_module.time, "sleep", lambda seconds: None)
+    calls["output_dir"] = tmp_path
+    return calls
+
+
+def _use_engine(monkeypatch, pages: list[list[dict]]) -> FakeEngine:
+    engine = FakeEngine(pages)
+    monkeypatch.setattr(runner_module, "get_ocr_engine", lambda: engine)
+    return engine
+
+
+def test_run_flow_executes_steps_and_writes_report(stubs) -> None:
+    flow = {
+        "name": "demo",
+        "steps": [
+            {"action": "tap", "x": 1, "y": 2},
+            {"action": "sleep", "seconds": 0},
+        ],
+    }
+
+    report = run_flow(flow, serial="emulator-5554", output_dir=stubs["output_dir"])
+
+    assert report["status"] == "success"
+    assert [step["action"] for step in report["steps"]] == ["tap", "sleep"]
+    assert stubs["tapped"] == [("emulator-5554", 1, 2)]
+    assert Path(report["report_path"]).exists()
+    assert json.loads(Path(report["report_path"]).read_text())["status"] == "success"
+
+
+def test_variables_are_substituted_in_step_params(stubs) -> None:
+    flow = {
+        "name": "vars",
+        "serial": "{serial}",
+        "steps": [{"action": "type_text", "text": "user-{user}"}],
+    }
+
+    run_flow(
+        flow,
+        serial="emulator-5554",
+        variables={"user": "42"},
+        output_dir=stubs["output_dir"],
+    )
+
+    assert stubs["typed"] == ["user-42"]
+
+
+def test_unknown_variable_raises(stubs) -> None:
+    flow = {"name": "vars", "steps": [{"action": "type_text", "text": "{nope}"}]}
+
+    with pytest.raises(FlowError, match="未定义变量"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_unknown_action_is_rejected(stubs) -> None:
+    flow = {"name": "bad", "steps": [{"action": "jump"}]}
+
+    with pytest.raises(FlowError, match="未知动作"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_missing_serial_raises(stubs) -> None:
+    flow = {"name": "noserial", "steps": [{"action": "sleep", "seconds": 0}]}
+
+    with pytest.raises(FlowError, match="serial"):
+        run_flow(flow, output_dir=stubs["output_dir"])
+
+
+def test_wait_text_succeeds_after_polling(monkeypatch, stubs) -> None:
+    engine = _use_engine(monkeypatch, [[], [_item("开始游戏")]])
+    flow = {
+        "name": "wait",
+        "steps": [
+            {"action": "wait_text", "keyword": "开始游戏", "timeout": 1, "interval": 0}
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["status"] == "success"
+    assert engine.calls == 2
+
+
+def test_wait_text_times_out(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[]])
+    flow = {
+        "name": "timeout",
+        "steps": [{"action": "wait_text", "keyword": "开始游戏", "timeout": 0}],
+    }
+
+    with pytest.raises(FlowError, match="超时"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_wait_gone_polls_until_keyword_disappears(monkeypatch, stubs) -> None:
+    engine = _use_engine(monkeypatch, [[_item("加载中")], []])
+    flow = {
+        "name": "gone",
+        "steps": [{"action": "wait_gone", "keyword": "加载中", "timeout": 1}],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["status"] == "success"
+    assert engine.calls == 2
+
+
+def test_assert_text_reports_assertion_failure(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[]])
+    flow = {
+        "name": "assert",
+        "steps": [{"action": "assert_text", "keyword": "主界面", "timeout": 0}],
+    }
+
+    with pytest.raises(FlowError, match="断言失败"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_tap_text_taps_match_center(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[_item("任务", [96, 1256])]])
+    flow = {
+        "name": "taptext",
+        "steps": [{"action": "tap_text", "keyword": "任务", "timeout": 1}],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["status"] == "success"
+    assert stubs["tapped"] == [("s", 96, 1256)]
+
+
+def test_region_is_passed_to_ocr(monkeypatch, stubs) -> None:
+    engine = _use_engine(monkeypatch, [[_item("确定")]])
+    flow = {
+        "name": "region",
+        "steps": [
+            {
+                "action": "wait_text",
+                "keyword": "确定",
+                "region": [0, 100, 720, 200],
+                "timeout": 1,
+            }
+        ],
+    }
+
+    run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert engine.regions[0] == (0, 100, 720, 200)
+
+
+def test_failed_step_writes_report_and_stops(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[_item("x")]])
+
+    def boom(serial, x, y):
+        raise RuntimeError("adb boom")
+
+    monkeypatch.setattr(runner_module, "tap", boom)
+    flow = {
+        "name": "fails",
+        "steps": [
+            {"action": "tap", "x": 1, "y": 2},
+            {"action": "sleep", "seconds": 0},
+        ],
+    }
+
+    with pytest.raises(FlowError, match="第 1 步"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    reports = list(Path(stubs["output_dir"]).glob("fails-*.json"))
+    assert len(reports) == 1
+    report = json.loads(reports[0].read_text())
+    assert report["status"] == "failed"
+    assert report["error"].startswith("第 1 步")
+    assert any("fail" in name for name in stubs["captured"])
+
+
+def test_example_flows_are_valid() -> None:
+    base = Path(__file__).parents[2] / "examples" / "flows"
+
+    demo = load_flow(base / "demo.yaml")
+    suite = load_flow(base / "example-suite.yaml")
+
+    assert demo["name"] == "demo"
+    assert demo["steps"][0]["action"] == "wait_text"
+    assert suite["steps"][0]["path"] == "demo.yaml"
+    assert (base / "demo.yaml").exists()
+
+
+def test_flow_step_runs_subflow(monkeypatch, stubs, tmp_path: Path) -> None:
+    child = tmp_path / "child.yaml"
+    child.write_text(
+        "name: child\nsteps:\n  - action: tap\n    x: 7\n    y: 8\n",
+        encoding="utf-8",
+    )
+    parent = {
+        "name": "parent",
+        "steps": [{"action": "flow", "path": str(child)}],
+    }
+
+    report = run_flow(parent, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["status"] == "success"
+    assert stubs["tapped"] == [("s", 7, 8)]
+    detail = report["steps"][0]["detail"]
+    assert detail["status"] == "success"
+    assert Path(detail["report_path"]).exists()
+
+
+def test_flow_step_resolves_relative_to_parent(stubs, tmp_path: Path) -> None:
+    (tmp_path / "child.yaml").write_text(
+        "name: child\nsteps:\n  - action: tap\n    x: 1\n    y: 2\n",
+        encoding="utf-8",
+    )
+    parent = tmp_path / "parent.yaml"
+    parent.write_text(
+        "name: parent\nsteps:\n  - action: flow\n    path: child.yaml\n",
+        encoding="utf-8",
+    )
+
+    report = run_flow(parent, serial="s", output_dir=tmp_path / "out")
+
+    assert report["status"] == "success"
+    assert stubs["tapped"] == [("s", 1, 2)]
+
+
+def test_flow_step_passes_variables_to_child(stubs, tmp_path: Path) -> None:
+    (tmp_path / "child.yaml").write_text(
+        "name: child\nsteps:\n  - action: type_text\n    text: \"{who}\"\n",
+        encoding="utf-8",
+    )
+    parent = {
+        "name": "parent",
+        "steps": [
+            {
+                "action": "flow",
+                "path": str(tmp_path / "child.yaml"),
+                "variables": {"who": "alice"},
+            }
+        ],
+    }
+
+    run_flow(parent, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["typed"] == ["alice"]
+
+
+def test_flow_cycle_is_rejected(stubs, tmp_path: Path) -> None:
+    loop = tmp_path / "loop.yaml"
+    loop.write_text(
+        "name: loop\nsteps:\n  - action: flow\n    path: loop.yaml\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(FlowError, match="循环"):
+        run_flow(loop, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_repeat_runs_nested_steps(stubs) -> None:
+    flow = {
+        "name": "repeat",
+        "steps": [
+            {
+                "action": "repeat",
+                "times": 3,
+                "steps": [{"action": "tap", "x": 1, "y": 2}],
+            }
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["tapped"] == [("s", 1, 2)] * 3
+    assert report["steps"][0]["detail"]["times"] == 3
+
+
+def test_repeat_interval_sleeps_between_iterations(monkeypatch, stubs) -> None:
+    sleeps: list[float] = []
+    monkeypatch.setattr(runner_module.time, "sleep", lambda s: sleeps.append(s))
+    flow = {
+        "name": "repeat-interval",
+        "steps": [
+            {
+                "action": "repeat",
+                "times": 3,
+                "interval": 0.5,
+                "steps": [{"action": "tap", "x": 1, "y": 2}],
+            }
+        ],
+    }
+
+    run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert sleeps == [0.5, 0.5]
+
+
+def test_repeat_requires_steps(stubs) -> None:
+    flow = {"name": "bad", "steps": [{"action": "repeat", "times": 2}]}
+
+    with pytest.raises(FlowError, match="repeat"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_launch_app_and_clear_text_steps(stubs) -> None:
+    flow = {
+        "name": "launch",
+        "steps": [
+            {"action": "launch_app", "package": "cn.xkfk.games.starwars"},
+            {"action": "clear_text", "count": 2},
+        ],
+    }
+
+    run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["launched"] == ["cn.xkfk.games.starwars"]
+    assert stubs["cleared"] == [2]
+
+
+def test_tap_scales_to_device_resolution(monkeypatch, stubs) -> None:
+    monkeypatch.setattr(runner_module, "get_screen_size", lambda serial: (1080, 1920))
+    flow = {"name": "scale", "steps": [{"action": "tap", "x": 360, "y": 640}]}
+
+    run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["tapped"] == [("s", 540, 960)]
+
+
+def test_custom_resolution_is_not_scaled(monkeypatch, stubs) -> None:
+    monkeypatch.setattr(runner_module, "get_screen_size", lambda serial: (1080, 1920))
+    flow = {
+        "name": "custom",
+        "resolution": [1080, 1920],
+        "steps": [{"action": "tap", "x": 540, "y": 960}],
+    }
+
+    run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["tapped"] == [("s", 540, 960)]
+
+
+def test_swipe_scales_to_device_resolution(monkeypatch, stubs) -> None:
+    monkeypatch.setattr(runner_module, "get_screen_size", lambda serial: (1080, 1920))
+    flow = {
+        "name": "swipe-scale",
+        "steps": [
+            {
+                "action": "swipe",
+                "from": [300, 500],
+                "to": [550, 500],
+                "duration_ms": 40,
+            }
+        ],
+    }
+
+    run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["swiped"] == [(450, 750, 825, 750)]
+
+
+def test_tap_text_centers_are_not_scaled(monkeypatch, stubs) -> None:
+    monkeypatch.setattr(runner_module, "get_screen_size", lambda serial: (1080, 1920))
+    _use_engine(monkeypatch, [[_item("任务", [540, 960])]])
+    flow = {
+        "name": "taptext-scale",
+        "steps": [{"action": "tap_text", "keyword": "任务", "timeout": 1}],
+    }
+
+    run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["tapped"] == [("s", 540, 960)]
+
+
+def test_invalid_resolution_is_rejected(stubs) -> None:
+    flow = {
+        "name": "bad-resolution",
+        "resolution": [720],
+        "steps": [{"action": "tap", "x": 1, "y": 2}],
+    }
+
+    with pytest.raises(FlowError, match="resolution"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_tap_with_when_text_clicks_when_visible(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[_item("实名认证")]])
+    flow = {
+        "name": "conditional",
+        "steps": [{"action": "tap", "x": 1, "y": 2, "when_text": "实名认证"}],
+    }
+
+    run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["tapped"] == [("s", 1, 2)]
+
+
+def test_tap_with_when_text_skips_when_absent(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[]])
+    flow = {
+        "name": "conditional-skip",
+        "steps": [{"action": "tap", "x": 1, "y": 2, "when_text": "实名认证"}],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["tapped"] == []
+    assert report["steps"][0]["detail"]["skipped"] is True
+
+
+def test_optional_step_failure_is_skipped(monkeypatch, stubs) -> None:
+    def boom(serial, x, y):
+        raise RuntimeError("adb boom")
+
+    monkeypatch.setattr(runner_module, "tap", boom)
+    flow = {
+        "name": "optional",
+        "steps": [
+            {"action": "tap", "x": 1, "y": 2, "optional": True},
+            {"action": "sleep", "seconds": 0},
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["status"] == "success"
+    assert report["steps"][0]["status"] == "skipped"
+    assert "adb boom" in report["steps"][0]["error"]
+    assert report["steps"][1]["status"] == "success"
+
+
+def test_optional_step_skips_undefined_variables(stubs) -> None:
+    flow = {
+        "name": "optional-var",
+        "steps": [
+            {
+                "action": "type_text",
+                "text": "{missing}",
+                "optional": True,
+            },
+            {"action": "sleep", "seconds": 0},
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["status"] == "success"
+    assert report["steps"][0]["status"] == "skipped"
+    assert "未定义变量" in report["steps"][0]["error"]
+
+
+def test_repeat_while_text_stops_when_text_absent(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[]])
+    flow = {
+        "name": "repeat-while",
+        "steps": [
+            {
+                "action": "repeat",
+                "times": 5,
+                "while_text": "解锁武器炮倍",
+                "steps": [{"action": "tap", "x": 1, "y": 2}],
+            }
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["tapped"] == []
+    assert report["steps"][0]["detail"]["ran"] == 0
+
+
+def test_repeat_while_text_runs_until_text_gone(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[_item("解锁武器炮倍")], []])
+    flow = {
+        "name": "repeat-while-2",
+        "steps": [
+            {
+                "action": "repeat",
+                "times": 5,
+                "while_text": "解锁武器炮倍",
+                "steps": [{"action": "tap", "x": 1, "y": 2}],
+            }
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["tapped"] == [("s", 1, 2)]
+    assert report["steps"][0]["detail"]["ran"] == 1
+
+
+def test_load_flow_reads_yaml_file(tmp_path: Path) -> None:
+    flow_file = tmp_path / "flow.yaml"
+    flow_file.write_text(
+        "name: fromfile\nsteps:\n  - action: sleep\n    seconds: 0\n",
+        encoding="utf-8",
+    )
+
+    assert load_flow(flow_file)["name"] == "fromfile"
+    assert run_flow(
+        flow_file, serial="s", output_dir=tmp_path / "out"
+    )["status"] == "success"
+
+
+def test_cli_prints_report(monkeypatch, capsys) -> None:
+
+    import emulens.flows.cli as cli_module
+
+    monkeypatch.setattr(
+        cli_module,
+        "run_flow",
+        lambda *args, **kwargs: {
+            "status": "success",
+            "steps": [
+                {
+                    "index": 1,
+                    "action": "tap",
+                    "status": "success",
+                    "duration_ms": 1.0,
+                }
+            ],
+            "report_path": "report.json",
+        },
+    )
+    monkeypatch.setattr("sys.argv", ["emulens-flow", "f.yaml", "--serial", "s"])
+
+    cli_module.main()
+
+    out = capsys.readouterr().out
+    assert "tap" in out
+    assert "report.json" in out
+
+
+def test_cli_exits_nonzero_on_failure(monkeypatch) -> None:
+    import emulens.flows.cli as cli_module
+
+    monkeypatch.setattr(
+        cli_module,
+        "run_flow",
+        lambda *args, **kwargs: {
+            "status": "failed",
+            "steps": [],
+            "error": "第 1 步（tap）失败：boom",
+            "report_path": "report.json",
+        },
+    )
+    monkeypatch.setattr("sys.argv", ["emulens-flow", "f.yaml", "--serial", "s"])
+
+    with pytest.raises(SystemExit) as exc:
+        cli_module.main()
+
+    assert exc.value.code == 1

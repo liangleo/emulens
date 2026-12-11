@@ -14,6 +14,12 @@ EXPECTED = {
     "find_text",
     "find_text_coordinates",
     "get_task_status",
+    "tap",
+    "tap_text",
+    "run_flow",
+    "list_flows",
+    "read_flow",
+    "write_flow",
 }
 
 
@@ -47,3 +53,63 @@ def test_find_text_coordinates_wraps_centers(monkeypatch) -> None:
     )
 
     assert server_module.find_text_coordinates("x.png", "y") == {"coordinates": [[1, 2]]}
+
+
+def test_tap_tool_delegates(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(
+        server_module,
+        "adb_tap",
+        lambda serial, x, y: {"serial": serial, "x": x, "y": y, "status": "success"},
+    )
+
+    assert server_module.tap("emulator-5554", 10, 20)["x"] == 10
+
+
+def test_tap_text_tool_delegates(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(
+        server_module,
+        "adb_tap_text",
+        lambda serial, keyword, **kwargs: {"serial": serial, "keyword": keyword},
+    )
+
+    assert server_module.tap_text("emulator-5554", "确定") == {
+        "serial": "emulator-5554",
+        "keyword": "确定",
+    }
+
+
+def test_run_flow_tool_delegates(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(
+        server_module,
+        "run_flow_file",
+        lambda path, **kwargs: {"status": "success", "path": path, **kwargs},
+    )
+
+    result = server_module.run_flow("flows/a.yaml", serial="s", variables={"k": "v"})
+
+    assert result["status"] == "success"
+    assert result["serial"] == "s"
+    assert result["variables"] == {"k": "v"}
+
+
+def test_flow_library_tools_delegate(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(server_module, "list_flow_files", lambda: ["a.yaml"])
+    monkeypatch.setattr(server_module, "read_flow_text", lambda path: "content")
+    monkeypatch.setattr(
+        server_module, "save_flow", lambda path, content: {"path": path}
+    )
+
+    assert server_module.list_flows() == {"flows": ["a.yaml"]}
+    assert server_module.read_flow("a.yaml") == {
+        "path": "a.yaml",
+        "content": "content",
+    }
+    assert server_module.write_flow("a.yaml", "content") == {"path": "a.yaml"}

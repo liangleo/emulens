@@ -13,6 +13,7 @@ uv run emulens-adb --serial emulator-5554 --output output/screenshot.png
 uv run emulens-adb --all                           # 截图所有在线设备到 output/captures/
 uv run emulens-adb --all -v                        # 同上，输出每台设备的截图日志（含耗时）
 uv run emulens-server                              # FastAPI 服务，127.0.0.1:8000
+uv run emulens-flow <flow.yaml> --serial <serial>  # 执行声明式 YAML 流程，报告写入 output/flows/
 uv run emulens-mcp                                 # MCP stdio 服务（.mcp.json 已注册）
 uv run python scripts/benchmark.py                 # 多设备批量 OCR 基准，写 output/benchmark.json
 uv run pytest                                      # 单元测试（mock 模型与 adb）
@@ -27,10 +28,12 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - `src/emulens/ocr/engine.py` — 核心。`OCREngine` 接受可插拔 Provider，全局单例 `get_ocr_engine()` 被 CLI 与 HTTP/MCP 共用。`predict()` 返回 ROADMAP §5 的标准结构：`{task_id, device, image{width,height,path}, ocr{engine, init_duration_ms, duration_ms, text_count, items[{text,confidence,bbox,center}]}, status, created_at}`。
 - `src/emulens/ocr/providers/` — `base.py` 定义 `OCRProvider` Protocol 与 `TextItem`；`paddleocr_provider.py` 负责 PaddleOCR 3.x 懒加载与结果归一化。
 - `src/emulens/ocr_server.py` — FastAPI：健康/设备/截图/OCR/批量/任务接口；统一错误结构；`main()` 供 `emulens-server` 入口。
-- `src/emulens/mcp_server.py` — MCP stdio 服务（FastMCP），工具：`list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`get_task_status`。
+- `src/emulens/mcp_server.py` — MCP stdio 服务（FastMCP），工具：`list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`tap`、`tap_text`、`run_flow`、`list_flows`、`read_flow`、`write_flow`、`get_task_status`。
 - `src/emulens/adb_capture.py` — subprocess 调 `adb`；设备列表、设备信息解析、单/批量截图、PNG 魔数校验；批量截图逐台记录成功/失败与耗时到 `emulens.adb` logger；`main()` 供 `emulens-adb` 入口。
 - `src/emulens/cli.py` — `emulens-ocr` 入口。
 - `src/emulens/emulator_manager.py` — 在线过滤、serial 校验、`info()` 与 `capture_many()` 组合。
+- `src/emulens/adb_input.py` — 输入操作：`tap`、`swipe`、`type_text`（ASCII 走 `input text`，非 ASCII 需 ADBKeyboard）、`keyevent`；`tap_text` 截图→识别→定位→点击首个匹配中心，未找到抛 `RuntimeError("未找到文本：...")`。
+- `src/emulens/flows/` — 声明式 YAML 流程：`runner.py`（解析/校验/变量替换/执行/报告）、`store.py`（`flows/` 库的 list/read/write，写入前校验且限制目录；`flows/` 内容不提交，模板在 `examples/flows/`）、`cli.py` 供 `emulens-flow` 入口。动作见 `docs/flows.md`。
 - `src/emulens/scheduler/` — `TaskScheduler`（有界队列、单 worker、状态/重试/统计）；`operations.py` 提供 `submit_ocr`、`submit_device_ocr`、`submit_batch`。
 - `src/emulens/vision/text_locator.py` — `find_text`（contains/exact/fuzzy）、`find_text_center`、`sort_text_items`；区域识别用 `predict(region=(x,y,w,h))`。
 - `src/emulens/sdk.py` — `EmuLens` SDK：设备、截图、OCR、定位、批量任务。
@@ -38,7 +41,7 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - `scripts/benchmark.py` — 5 设备批量 OCR 基准，输出 `output/benchmark.json`。
 - `src/emulens/image_processor.py` — OpenCV 读图/降采样/保存，OCR 主流程已用于获取尺寸与超大图预处理。
 - `tests/` — `unit/` 为 mock 单元测试；`integration/` 需 `EMULENS_RUN_OCR=1`；`fixtures/test.png` 为样例图。
-- `docs/architecture.md` — 分层、模块边界、数据流、并发模型与扩展点；`docs/installation.md`、`docs/troubleshooting.md` 为安装与排障。
+- `docs/architecture.md` — 分层、模块边界、数据流、并发模型与扩展点；`docs/installation.md`、`docs/troubleshooting.md` 为安装与排障；`docs/flows.md` 为 YAML 流程格式与动作。
 
 ## 开发流程（superpowers）
 

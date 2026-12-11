@@ -16,6 +16,7 @@ from emulens.adb_capture import (
     get_device_info,
     list_devices,
 )
+from emulens.adb_input import tap, tap_text
 from emulens.ocr import get_ocr_engine
 from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch, submit_device_ocr, submit_ocr
@@ -56,6 +57,19 @@ class VisionFindRequest(BaseModel):
     region: list[int] | None = None
 
 
+class TapRequest(BaseModel):
+    x: int
+    y: int
+
+
+class TapTextRequest(BaseModel):
+    keyword: str
+    mode: str = "contains"
+    ignore_case: bool = False
+    min_confidence: float | None = None
+    region: list[int] | None = None
+
+
 @app.exception_handler(ApiError)
 async def handle_api_error(request, exc: ApiError) -> JSONResponse:
     return JSONResponse(
@@ -82,6 +96,8 @@ async def handle_validation_error(request, exc: RequestValidationError) -> JSONR
 
 def _raise_for(exc: Exception) -> None:
     message = str(exc)
+    if "未找到文本" in message:
+        raise ApiError(404, "TEXT_NOT_FOUND", message) from exc
     if isinstance(exc, FileNotFoundError):
         raise ApiError(404, "IMAGE_NOT_FOUND", message) from exc
     if isinstance(exc, ValueError):
@@ -124,6 +140,38 @@ def capture_device(serial: str):
     except RuntimeError as exc:
         _raise_for(exc)
     return {"serial": serial, "status": "success", "path": str(path)}
+
+
+@app.post("/devices/{serial}/tap")
+def tap_device(serial: str, payload: TapRequest):
+    try:
+        return tap(serial, payload.x, payload.y)
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+    except RuntimeError as exc:
+        _raise_for(exc)
+
+
+@app.post("/devices/{serial}/tap_text")
+def tap_text_device(serial: str, payload: TapTextRequest):
+    if payload.mode not in MODES:
+        raise ApiError(400, "INVALID_REQUEST", f"未知匹配模式：{payload.mode}")
+    if payload.region is not None and len(payload.region) != 4:
+        raise ApiError(400, "INVALID_REQUEST", "region 需要 [x, y, w, h]")
+
+    try:
+        return tap_text(
+            serial,
+            payload.keyword,
+            mode=payload.mode,
+            ignore_case=payload.ignore_case,
+            min_confidence=payload.min_confidence,
+            region=tuple(payload.region) if payload.region else None,
+        )
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+    except RuntimeError as exc:
+        _raise_for(exc)
 
 
 @app.post("/ocr")
