@@ -19,6 +19,8 @@ EXPECTED = {
     "swipe",
     "type_text",
     "keyevent",
+    "clear_text",
+    "launch_app",
     "run_flow",
     "list_flows",
     "read_flow",
@@ -160,3 +162,97 @@ def test_keyevent_tool_delegates(monkeypatch) -> None:
     )
 
     assert server_module.keyevent("emulator-5554", "back")["key"] == "back"
+
+
+class _RegionEngine:
+    def __init__(self) -> None:
+        self.regions: list[tuple[int, int, int, int] | None] = []
+
+    def predict(self, image, device=None, region=None) -> dict:
+        self.regions.append(region)
+        return {
+            "ocr": {
+                "items": [
+                    {
+                        "text": "游戏",
+                        "confidence": 0.99,
+                        "bbox": [[0, 0], [10, 0], [10, 10], [0, 10]],
+                        "center": [5, 5],
+                    }
+                ]
+            }
+        }
+
+
+def test_find_text_passes_region(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    engine = _RegionEngine()
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: engine)
+
+    result = server_module.find_text("a.png", "游戏", region=[0, 0, 100, 50])
+
+    assert engine.regions == [(0, 0, 100, 50)]
+    assert result["matches"][0]["center"] == [5, 5]
+
+
+def test_find_text_coordinates_passes_region(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    engine = _RegionEngine()
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: engine)
+
+    server_module.find_text_coordinates("a.png", "游戏", region=[1, 2, 30, 40])
+
+    assert engine.regions == [(1, 2, 30, 40)]
+
+
+def test_find_text_rejects_bad_region() -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+
+    with pytest.raises(ValueError, match="region 需要"):
+        server_module.find_text("a.png", "游戏", region=[0, 0, 100])
+
+
+def test_tap_text_passes_region(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    captured: dict = {}
+
+    def fake(serial, keyword, **kwargs):
+        captured.update(kwargs)
+        return {"status": "success"}
+
+    monkeypatch.setattr(server_module, "adb_tap_text", fake)
+
+    server_module.tap_text("emulator-5554", "确定", region=[0, 0, 10, 10])
+
+    assert captured["region"] == (0, 0, 10, 10)
+
+
+def test_clear_text_tool_delegates(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(
+        server_module,
+        "adb_clear_text",
+        lambda serial, count=32: {"serial": serial, "count": count},
+    )
+
+    assert server_module.clear_text("emulator-5554", 5)["count"] == 5
+
+
+def test_launch_app_tool_delegates(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(
+        server_module,
+        "adb_launch_app",
+        lambda serial, package: {"serial": serial, "package": package},
+    )
+
+    assert server_module.launch_app("emulator-5554", "com.example.app")["package"] == (
+        "com.example.app"
+    )

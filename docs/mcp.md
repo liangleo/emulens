@@ -50,20 +50,22 @@ Agent 首次握手时还会收到服务内置的 `instructions`（同一份要�
 | `ocr_image` | `path` | 标准 OCR 结果 |
 | `ocr_device` | `serial` | 截图后识别，`device.serial` 已填充 |
 | `ocr_batch` | `serials: list[str]` | `{status:"queued", task_ids}` |
-| `find_text` | `path, keyword, mode?, ignore_case?, min_confidence?` | `{keyword, matches}` |
+| `find_text` | `path, keyword, mode?, ignore_case?, min_confidence?, region?` | `{keyword, matches}` |
 | `find_text_coordinates` | 同上 | `{coordinates:[[x,y],...]}` |
 | `tap` | `serial, x, y` | `{serial, x, y, status}` |
-| `tap_text` | `serial, keyword, mode?, ignore_case?, min_confidence?` | `{serial, keyword, text, x, y, status}` |
+| `tap_text` | `serial, keyword, mode?, ignore_case?, min_confidence?, region?` | `{serial, keyword, text, x, y, status}` |
 | `swipe` | `serial, x1, y1, x2, y2, duration_ms?` | `{serial, from, to, duration_ms, status}` |
 | `type_text` | `serial, text` | `{serial, text, input, status}`（非 ASCII 需 ADBKeyboard） |
 | `keyevent` | `serial, key` | `{serial, key, status}`（`back`/`home`/`enter`/`menu`/`tab` 或 keycode） |
+| `clear_text` | `serial, count?` | `{serial, count, status}`（光标移到末尾后删除 count 个字符） |
+| `launch_app` | `serial, package` | `{serial, package, component, status}` |
 | `run_flow` | `path, serial, variables?` | 流程报告（步骤状态、耗时、`report_path`） |
 | `list_flows` | — | `{flows:[...]}`（`flows/` 下的 YAML） |
 | `read_flow` | `path` | `{path, content}` |
 | `write_flow` | `path, content` | 写入前校验；返回 `{path, name, steps}` |
 | `get_task_status` | `task_id` | 任务 dict（状态、结果、耗时） |
 
-`mode`：`contains`（默认）、`exact`、`fuzzy`（相似度阈值 0.6）。
+`mode`：`contains`（默认）、`exact`、`fuzzy`（相似度阈值 0.6）。`region`：`[x, y, w, h]`，只识别该区域，返回坐标仍按原图计算；用于固定 HUD 或减少误匹配。
 
 ## 典型流程
 

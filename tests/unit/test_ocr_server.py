@@ -352,3 +352,64 @@ def test_keyevent_endpoint(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert response.json()["key"] == "back"
+
+
+def test_clear_text_endpoint(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "clear_text",
+        lambda serial, count=32: {"serial": serial, "count": count, "status": "success"},
+    )
+
+    response = client.post(
+        "/devices/emulator-5554/clear_text", json={"count": 5}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["count"] == 5
+
+
+def test_clear_text_negative_count_returns_400(monkeypatch) -> None:
+    def reject(serial: str, count: int = 32) -> dict:
+        raise ValueError("count 不能为负数")
+
+    monkeypatch.setattr(server_module, "clear_text", reject)
+
+    response = client.post(
+        "/devices/emulator-5554/clear_text", json={"count": -1}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_launch_app_endpoint(monkeypatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "launch_app",
+        lambda serial, package: {
+            "serial": serial,
+            "package": package,
+            "component": None,
+            "status": "success",
+        },
+    )
+
+    response = client.post(
+        "/devices/emulator-5554/launch_app", json={"package": "com.example.app"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["package"] == "com.example.app"
+
+
+def test_launch_app_empty_package_returns_400(monkeypatch) -> None:
+    def reject(serial: str, package: str) -> dict:
+        raise ValueError("package 不能为空")
+
+    monkeypatch.setattr(server_module, "launch_app", reject)
+
+    response = client.post("/devices/emulator-5554/launch_app", json={"package": ""})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"

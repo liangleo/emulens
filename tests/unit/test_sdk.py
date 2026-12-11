@@ -12,8 +12,8 @@ class FakeEngine:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict | None]] = []
 
-    def predict(self, image, device=None) -> dict:
-        self.calls.append((str(image), device))
+    def predict(self, image, device=None, region=None) -> dict:
+        self.calls.append((str(image), device, region))
         return {
             "ocr": {
                 "items": [
@@ -39,7 +39,7 @@ def test_ocr_image_passes_device(engine) -> None:
     result = EmuLens().ocr_image("a.png", device={"serial": "x"})
 
     assert result["ocr"]["items"][0]["text"] == "开始游戏"
-    assert engine.calls == [("a.png", {"serial": "x"})]
+    assert engine.calls == [("a.png", {"serial": "x"}, None)]
 
 
 def test_ocr_device_captures_then_recognizes(engine, monkeypatch, tmp_path: Path) -> None:
@@ -166,3 +166,41 @@ def test_keyevent_delegates(monkeypatch) -> None:
     )
 
     assert EmuLens().keyevent("emulator-5554", "back")["key"] == "back"
+
+
+class _RegionEngine(FakeEngine):
+    pass
+
+
+def test_find_text_passes_region(engine) -> None:
+    EmuLens().find_text("a.png", "游戏", region=[0, 0, 100, 50])
+
+    assert engine.calls == [("a.png", None, (0, 0, 100, 50))]
+
+
+def test_find_text_coordinates_passes_region(engine) -> None:
+    EmuLens().find_text_coordinates("a.png", "游戏", region=[1, 2, 30, 40])
+
+    assert engine.calls == [("a.png", None, (1, 2, 30, 40))]
+
+
+def test_clear_text_delegates(monkeypatch) -> None:
+    monkeypatch.setattr(
+        sdk_module,
+        "adb_clear_text",
+        lambda serial, count=32: {"serial": serial, "count": count},
+    )
+
+    assert EmuLens().clear_text("emulator-5554", 5)["count"] == 5
+
+
+def test_launch_app_delegates(monkeypatch) -> None:
+    monkeypatch.setattr(
+        sdk_module,
+        "adb_launch_app",
+        lambda serial, package: {"serial": serial, "package": package},
+    )
+
+    assert EmuLens().launch_app("emulator-5554", "com.example.app")["package"] == (
+        "com.example.app"
+    )

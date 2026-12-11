@@ -59,6 +59,8 @@
 | POST | `/devices/{serial}/swipe` | 两点之间滑动 |
 | POST | `/devices/{serial}/type_text` | 向焦点输入文本（非 ASCII 需 ADBKeyboard） |
 | POST | `/devices/{serial}/keyevent` | 发送按键事件 |
+| POST | `/devices/{serial}/clear_text` | 光标移到末尾并删除 `count` 个字符 |
+| POST | `/devices/{serial}/launch_app` | 按包名启动 App |
 | POST | `/ocr` | 上传图片识别（multipart，字段 `file`） |
 | POST | `/ocr/capture?serial=` | 截图并识别 |
 | POST | `/ocr/batch` | 批量提交设备识别任务 |
@@ -286,6 +288,43 @@ curl -s -X POST -H "Content-Type: application/json" \
 ```
 
 支持 `back`、`home`、`enter`、`menu`、`tab`；其他值原样作为 keycode 传入。错误：`400 INVALID_REQUEST`、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+
+## POST /devices/{serial}/clear_text
+
+请求（`count` 可选，默认 `32`）：
+
+```json
+{"count": 8}
+```
+
+先发送 `KEYCODE_MOVE_END`，再删除 `count` 次。响应 `200`：
+
+```json
+{"serial": "127.0.0.1:5561", "count": 8, "status": "success"}
+```
+
+错误：`400 INVALID_REQUEST`（count 为负数）、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+
+## POST /devices/{serial}/launch_app
+
+请求：
+
+```json
+{"package": "com.android.settings"}
+```
+
+优先用 `cmd package resolve-activity` 解析 launcher activity，失败时回退 `monkey`。响应 `200`：
+
+```json
+{
+  "serial": "127.0.0.1:5561",
+  "package": "com.android.settings",
+  "component": "com.android.settings/.Settings",
+  "status": "success"
+}
+```
+
+`component` 无法解析时为 `null`。错误：`400 INVALID_REQUEST`（package 为空）、`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
 
 ## POST /ocr
 

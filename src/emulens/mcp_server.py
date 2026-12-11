@@ -12,7 +12,9 @@ from emulens.adb_capture import (
 )
 from emulens.adb_capture import get_device_info as adb_device_info
 from emulens.adb_capture import list_devices as adb_list_devices
+from emulens.adb_input import clear_text as adb_clear_text
 from emulens.adb_input import keyevent as adb_keyevent
+from emulens.adb_input import launch_app as adb_launch_app
 from emulens.adb_input import swipe as adb_swipe
 from emulens.adb_input import tap as adb_tap
 from emulens.adb_input import tap_text as adb_tap_text
@@ -49,8 +51,22 @@ def _predict(image: str | Path, device: dict[str, str] | None = None) -> dict:
     return get_ocr_engine().predict(image, device=device)
 
 
-def _find(path: str, keyword: str, **kwargs) -> list[dict]:
-    result = get_ocr_engine().predict(path)
+def _region(region: list[int] | None) -> tuple[int, int, int, int] | None:
+    if region is None:
+        return None
+    if len(region) != 4:
+        raise ValueError("region 需要 [x, y, w, h]")
+    return (region[0], region[1], region[2], region[3])
+
+
+def _find(
+    path: str,
+    keyword: str,
+    *,
+    region: list[int] | None = None,
+    **kwargs,
+) -> list[dict]:
+    result = get_ocr_engine().predict(path, region=_region(region))
     return locate_text(result["ocr"]["items"], keyword, **kwargs)
 
 
@@ -99,11 +115,14 @@ def find_text(
     mode: str = "contains",
     ignore_case: bool = False,
     min_confidence: float | None = None,
+    region: list[int] | None = None,
 ) -> dict:
-    """识别图片并查找关键词，返回匹配的文字、置信度、边界框与中心点。"""
+    """识别图片并查找关键词，返回文字、置信度、边界框与中心点；
+    region=[x, y, w, h] 限定识别区域。"""
     matches = _find(
         path,
         keyword,
+        region=region,
         mode=mode,
         ignore_case=ignore_case,
         min_confidence=min_confidence,
@@ -118,11 +137,13 @@ def find_text_coordinates(
     mode: str = "contains",
     ignore_case: bool = False,
     min_confidence: float | None = None,
+    region: list[int] | None = None,
 ) -> dict:
-    """查找关键词并只返回匹配文字的中心坐标。"""
+    """查找关键词并只返回匹配文字的中心坐标；region=[x, y, w, h] 限定识别区域。"""
     matches = _find(
         path,
         keyword,
+        region=region,
         mode=mode,
         ignore_case=ignore_case,
         min_confidence=min_confidence,
@@ -147,14 +168,16 @@ def tap_text(
     mode: str = "contains",
     ignore_case: bool = False,
     min_confidence: float | None = None,
+    region: list[int] | None = None,
 ) -> dict:
-    """截图识别并点击第一个匹配文本的中心坐标。"""
+    """截图识别并点击第一个匹配文本的中心坐标；region=[x, y, w, h] 限定识别区域。"""
     return adb_tap_text(
         serial,
         keyword,
         mode=mode,
         ignore_case=ignore_case,
         min_confidence=min_confidence,
+        region=_region(region),
     )
 
 
@@ -181,6 +204,18 @@ def type_text(serial: str, text: str) -> dict:
 def keyevent(serial: str, key: str | int) -> dict:
     """发送按键事件：back/home/enter/menu/tab 或 Android keycode（如 4）。"""
     return adb_keyevent(serial, key)
+
+
+@mcp.tool()
+def clear_text(serial: str, count: int = 32) -> dict:
+    """清空输入框：光标移到末尾后删除 count 个字符。"""
+    return adb_clear_text(serial, count)
+
+
+@mcp.tool()
+def launch_app(serial: str, package: str) -> dict:
+    """按包名启动 App，返回启动的 component。"""
+    return adb_launch_app(serial, package)
 
 
 @mcp.tool()

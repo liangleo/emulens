@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from emulens.adb_capture import _safe_serial, capture_screenshot
+from emulens.adb_input import clear_text as adb_clear_text
 from emulens.adb_input import keyevent as adb_keyevent
+from emulens.adb_input import launch_app as adb_launch_app
 from emulens.adb_input import swipe as adb_swipe
 from emulens.adb_input import tap as adb_tap
 from emulens.adb_input import tap_text as adb_tap_text
@@ -36,9 +38,17 @@ class EmuLens:
         return capture_screenshot(serial, target)
 
     def ocr_image(
-        self, image: str | Path, *, device: dict[str, str] | None = None
+        self,
+        image: str | Path,
+        *,
+        device: dict[str, str] | None = None,
+        region: list[int] | None = None,
     ) -> dict[str, Any]:
-        return get_ocr_engine().predict(image, device=device)
+        return get_ocr_engine().predict(
+            image,
+            device=device,
+            region=tuple(region) if region else None,
+        )
 
     def ocr_device(self, serial: str, *, output_dir: str | Path | None = None) -> dict[str, Any]:
         target = Path(output_dir or self._output_dir) / f"{_safe_serial(serial)}.png"
@@ -46,9 +56,14 @@ class EmuLens:
         return get_ocr_engine().predict(path, device={"serial": serial})
 
     def find_text(
-        self, image: str | Path, keyword: str, **kwargs: Any
+        self,
+        image: str | Path,
+        keyword: str,
+        *,
+        region: list[int] | None = None,
+        **kwargs: Any,
     ) -> list[dict[str, Any]]:
-        result = self.ocr_image(image)
+        result = self.ocr_image(image, region=region)
         return locate_text(result["ocr"]["items"], keyword, **kwargs)
 
     def find_text_coordinates(
@@ -76,6 +91,14 @@ class EmuLens:
 
     def keyevent(self, serial: str, key: str | int, **kwargs: Any) -> dict[str, Any]:
         return adb_keyevent(serial, key, **kwargs)
+
+    def clear_text(self, serial: str, count: int = 32, **kwargs: Any) -> dict[str, Any]:
+        return adb_clear_text(serial, count, **kwargs)
+
+    def launch_app(
+        self, serial: str, package: str, **kwargs: Any
+    ) -> dict[str, Any]:
+        return adb_launch_app(serial, package, **kwargs)
 
     def run_flow(
         self,

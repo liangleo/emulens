@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - MCP server sends onboarding `instructions` on connect; `docs/mcp.md` documents prerequisites and a first-use verification chain.
 - `swipe`, `type_text` and `keyevent` are exposed over HTTP (`/devices/{serial}/swipe`, `/type_text`, `/keyevent`), MCP (`swipe`, `type_text`, `keyevent`) and the SDK (`EmuLens.swipe`, `type_text`, `keyevent`).
+- `region` support in MCP `find_text`, `find_text_coordinates`, `tap_text` and in SDK `ocr_image`, `find_text`, `find_text_coordinates`.
+- `clear_text` and `launch_app` are exposed over HTTP (`/devices/{serial}/clear_text`, `/launch_app`), MCP (`clear_text`, `launch_app`) and the SDK (`EmuLens.clear_text`, `launch_app`).
+
+### Changed
+
+- FastAPI metadata reads the version from the installed package instead of a hardcoded string.
 
 ## [1.0.1] - 2026-12-11
 

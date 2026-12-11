@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tempfile
+from importlib.metadata import version as package_version
 from pathlib import Path
 
 from fastapi import FastAPI, File, Query, UploadFile
@@ -16,7 +17,15 @@ from emulens.adb_capture import (
     get_device_info,
     list_devices,
 )
-from emulens.adb_input import keyevent, swipe, tap, tap_text, type_text
+from emulens.adb_input import (
+    clear_text,
+    keyevent,
+    launch_app,
+    swipe,
+    tap,
+    tap_text,
+    type_text,
+)
 from emulens.ocr import get_ocr_engine
 from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch, submit_device_ocr, submit_ocr
@@ -26,7 +35,7 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
 app = FastAPI(
     title="EmuLens Vision API",
-    version="1.0.1",
+    version=package_version("emulens"),
     description="Local OCR, Android device capture and task API",
 )
 
@@ -84,6 +93,14 @@ class TypeTextRequest(BaseModel):
 
 class KeyEventRequest(BaseModel):
     key: str | int
+
+
+class ClearTextRequest(BaseModel):
+    count: int = 32
+
+
+class LaunchAppRequest(BaseModel):
+    package: str
 
 
 @app.exception_handler(ApiError)
@@ -221,6 +238,26 @@ def type_text_device(serial: str, payload: TypeTextRequest):
 def keyevent_device(serial: str, payload: KeyEventRequest):
     try:
         return keyevent(serial, payload.key)
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+    except RuntimeError as exc:
+        _raise_for(exc)
+
+
+@app.post("/devices/{serial}/clear_text")
+def clear_text_device(serial: str, payload: ClearTextRequest):
+    try:
+        return clear_text(serial, payload.count)
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+    except RuntimeError as exc:
+        _raise_for(exc)
+
+
+@app.post("/devices/{serial}/launch_app")
+def launch_app_device(serial: str, payload: LaunchAppRequest):
+    try:
+        return launch_app(serial, payload.package)
     except ValueError as exc:
         raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
     except RuntimeError as exc:
