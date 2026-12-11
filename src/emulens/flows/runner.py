@@ -278,22 +278,36 @@ def _scale_point(ctx: dict[str, Any], x: int, y: int) -> tuple[int, int]:
     return int(x * scale_x), int(y * scale_y)
 
 
-def _ocr_items(step: dict[str, Any], ctx: dict[str, Any]) -> list[dict[str, Any]]:
-    path = ctx["output"] / f".{ctx['safe_serial']}-latest.png"
-    image = capture_screenshot(ctx["serial"], path)
-
+def _ocr_items(
+    step: dict[str, Any], ctx: dict[str, Any], *, use_cache: bool = True
+) -> tuple[list[dict[str, Any]], str | None]:
     region = step.get("region")
     if region is not None:
         if not isinstance(region, list) or len(region) != 4:
             raise FlowError("region 需要 [x, y, w, h]")
         region = tuple(region)
 
+    path = ctx["output"] / f".{ctx['safe_serial']}-latest.png"
+    image = capture_screenshot(ctx["serial"], path)
+
+    cache = ctx.get("screen_cache")
+    if use_cache and cache is not None and step.get("cache", True) is not False:
+        items, hit = cache.lookup(
+            image,
+            region=region,
+            ocr_items=lambda reference: get_ocr_engine().predict(
+                reference, device={"serial": ctx["serial"]}
+            )["ocr"]["items"],
+        )
+        if hit is not None:
+            return items, hit
+
     result = get_ocr_engine().predict(
         image,
         device={"serial": ctx["serial"]},
         region=region,
     )
-    return result["ocr"]["items"]
+    return result["ocr"]["items"], None
 
 
 def _poll(
@@ -312,7 +326,7 @@ def _poll(
     deadline = time.monotonic() + timeout
 
     while True:
-        items = _ocr_items(step, ctx)
+        items, hit = _ocr_items(step, ctx)
         matched = find_text(
             items,
             keyword,
@@ -321,42 +335,48 @@ def _poll(
             min_confidence=step.get("min_confidence"),
         )
         if bool(matched) == expect:
-            return matched
+            return matched, hit
         if time.monotonic() >= deadline:
             raise FlowError(f"{label}：{keyword}")
         time.sleep(interval)
 
 
+def _with_hit(detail: dict[str, Any], hit: str | None) -> dict[str, Any]:
+    if hit is not None:
+        detail["cache_hit"] = hit
+    return detail
+
+
 def _handle_wait_text(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
-    matched = _poll(step, ctx, expect=True, label="等待超时")
-    return {"matched": len(matched)}
+    matched, hit = _poll(step, ctx, expect=True, label="等待超时")
+    return _with_hit({"matched": len(matched)}, hit)
 
 
 def _handle_wait_gone(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
-    _poll(step, ctx, expect=False, label="等待消失超时")
-    return {"matched": 0}
+    _, hit = _poll(step, ctx, expect=False, label="等待消失超时")
+    return _with_hit({"matched": 0}, hit)
 
 
 def _handle_assert_text(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
-    matched = _poll(step, ctx, expect=True, label="断言失败")
-    return {"matched": len(matched)}
+    matched, hit = _poll(step, ctx, expect=True, label="断言失败")
+    return _with_hit({"matched": len(matched)}, hit)
 
 
 def _handle_tap_text(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
-    matched = _poll(step, ctx, expect=True, label="等待超时")
+    matched, hit = _poll(step, ctx, expect=True, label="等待超时")
     for match in matched:
         center = item_center(match)
         if center:
             x, y = center
             tap(ctx["serial"], x, y)
-            return {"text": match["text"], "x": x, "y": y}
+            return _with_hit({"text": match["text"], "x": x, "y": y}, hit)
     raise FlowError(f"匹配文本缺少坐标：{step['keyword']}")
 
 
 def _handle_tap(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
     when_text = step.get("when_text")
     if when_text:
-        items = _ocr_items(step, ctx)
+        items, _ = _ocr_items(step, ctx, use_cache=False)
         if not find_text(items, str(when_text)):
             return {"skipped": True, "reason": f"未出现：{when_text}"}
 
@@ -427,7 +447,7 @@ def _handle_repeat(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
     ran = 0
     for index in range(times):
         if while_text:
-            items = _ocr_items(step, ctx)
+            items, _ = _ocr_items(step, ctx, use_cache=False)
             if not find_text(items, str(while_text)):
                 break
         for nested_step in nested:

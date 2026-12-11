@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 
 import emulens.flows.runner as runner_module
@@ -641,3 +645,128 @@ def test_screens_config_is_validated(tmp_path: Path) -> None:
     for bad in ("screens", {"dir": ""}, {"match_distance": 65}, {"band_distance": -1}):
         with pytest.raises(FlowError, match="screens"):
             load(bad)
+
+
+def _write_scene(path: Path) -> None:
+    image = np.full((1280, 720, 3), 255, np.uint8)
+    cv2.rectangle(image, (50, 200), (650, 400), (0, 0, 0), -1)
+    cv2.rectangle(image, (0, 760), (720, 780), (0, 0, 0), -1)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(path), image)
+
+
+def _cache_flow(tmp_path: Path, screens: dict | None = None) -> dict:
+    _write_scene(tmp_path / "screens" / "main.png")
+    return {
+        "name": "cache-flow",
+        "screens": screens or {"dir": "screens"},
+        "steps": [{"action": "wait_text", "keyword": "任务"}],
+    }
+
+
+def _sidecar(path: Path, items: list[dict]) -> None:
+    payload = {
+        "schema_version": 1,
+        "image_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "width": 720,
+        "height": 1280,
+        "items": items,
+    }
+    path.with_suffix(".json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+def _stub_live(monkeypatch, tmp_path: Path) -> Path:
+    live = tmp_path / "live.png"
+    shutil.copy(tmp_path / "screens" / "main.png", live)
+    monkeypatch.setattr(
+        runner_module, "capture_screenshot", lambda serial, output, timeout=30: live
+    )
+    return live
+
+
+def test_wait_text_uses_screen_cache(monkeypatch, stubs, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    engine = _use_engine(monkeypatch, [[_item("任务")]])
+    flow = _cache_flow(tmp_path)
+    _sidecar(tmp_path / "screens" / "main.png", [_item("任务")])
+    _stub_live(monkeypatch, tmp_path)
+
+    report = run_flow(flow, serial="emulator-5554")
+
+    assert engine.calls == 0
+    assert report["steps"][0]["detail"]["cache_hit"] == "main"
+    assert report["screen_cache"] == {"hits": 1, "misses": 0, "references": 1}
+
+
+def test_step_cache_false_bypasses_cache(monkeypatch, stubs, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    engine = _use_engine(monkeypatch, [[_item("任务")]])
+    flow = _cache_flow(tmp_path)
+    _stub_live(monkeypatch, tmp_path)
+    flow["steps"][0]["cache"] = False
+
+    report = run_flow(flow, serial="emulator-5554")
+
+    assert engine.calls == 1
+    assert "cache_hit" not in report["steps"][0]["detail"]
+
+
+def test_tap_when_text_always_uses_live_ocr(monkeypatch, stubs, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    engine = _use_engine(monkeypatch, [[_item("确定")]])
+    _cache_flow(tmp_path)
+    _stub_live(monkeypatch, tmp_path)
+    flow = {
+        "name": "when-text",
+        "screens": {"dir": "screens"},
+        "steps": [{"action": "tap", "x": 1, "y": 2, "when_text": "确定"}],
+    }
+
+    run_flow(flow, serial="emulator-5554")
+
+    assert engine.calls == 1
+
+
+def test_repeat_while_text_always_uses_live_ocr(
+    monkeypatch, stubs, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    engine = _use_engine(monkeypatch, [[_item("任务")]])
+    _cache_flow(tmp_path)
+    _stub_live(monkeypatch, tmp_path)
+    flow = {
+        "name": "repeat-while",
+        "screens": {"dir": "screens"},
+        "steps": [
+            {
+                "action": "repeat",
+                "times": 1,
+                "while_text": "任务",
+                "steps": [{"action": "sleep", "seconds": 0}],
+            }
+        ],
+    }
+
+    run_flow(flow, serial="emulator-5554")
+
+    assert engine.calls == 1
+
+
+def test_missing_screens_dir_keeps_behavior(monkeypatch, stubs, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    engine = _use_engine(monkeypatch, [[_item("任务")]])
+    monkeypatch.setattr(
+        runner_module,
+        "capture_screenshot",
+        lambda serial, output, timeout=30: Path(output),
+    )
+    flow = {
+        "name": "no-screens",
+        "screens": {"dir": "missing"},
+        "steps": [{"action": "wait_text", "keyword": "任务"}],
+    }
+
+    report = run_flow(flow, serial="emulator-5554")
+
+    assert engine.calls == 1
+    assert report["screen_cache"] is None
