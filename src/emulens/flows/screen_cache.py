@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -12,6 +13,8 @@ from typing import Any
 
 import cv2
 import numpy as np
+
+logger = logging.getLogger("emulens.flows")
 
 STATUS_BAR_RATIO = 0.04
 BAND_RANGE = (0.55, 1.0)
@@ -101,6 +104,70 @@ def load_references(directory: Path) -> list[ScreenReference]:
     return references
 
 
+def _candidate_metrics(
+    reference: ScreenReference,
+    full_hash: int,
+    band_hash: int,
+    sample: bytes | None,
+) -> tuple[int, int, float | None, float | None]:
+    full_distance = hamming(reference.full_hash, full_hash)
+    band_distance_value = hamming(reference.band_hash, band_hash)
+    mad: float | None = None
+    block_ratio: float | None = None
+    if sample is not None and reference.sample:
+        if len(sample) == len(reference.sample):
+            mad, block_ratio = _pixel_metrics(sample, reference.sample)
+        else:
+            mad, block_ratio = float("inf"), 1.0
+    return full_distance, band_distance_value, mad, block_ratio
+
+
+def find_match_with_details(
+    references: Sequence[ScreenReference],
+    full_hash: int,
+    band_hash: int,
+    width: int,
+    height: int,
+    *,
+    match_distance: int = 20,
+    band_distance: int = 12,
+    sample: bytes | None = None,
+) -> tuple[ScreenReference | None, dict[str, Any] | None]:
+    candidates = []
+    nearest: tuple[int, str, dict[str, Any]] | None = None
+    for reference in references:
+        if (reference.width, reference.height) != (width, height):
+            continue
+        full_distance, band_distance_value, mad, block_ratio = _candidate_metrics(
+            reference, full_hash, band_hash, sample
+        )
+        details = {
+            "nearest": reference.name,
+            "full_distance": full_distance,
+            "band_distance": band_distance_value,
+            "mad": mad,
+            "block_ratio": block_ratio,
+        }
+        if nearest is None or (full_distance, reference.name) < (
+            nearest[0],
+            nearest[1],
+        ):
+            nearest = (full_distance, reference.name, details)
+        if full_distance > match_distance or band_distance_value > band_distance:
+            continue
+        if mad is not None and (
+            mad > MAD_DISTANCE or block_ratio > BLOCK_DIFF_RATIO
+        ):
+            continue
+        candidates.append((full_distance, reference.name, reference))
+    match = (
+        min(candidates, key=lambda item: (item[0], item[1]))[2]
+        if candidates
+        else None
+    )
+    return match, (nearest[2] if nearest else None)
+
+
 def find_match(
     references: Sequence[ScreenReference],
     full_hash: int,
@@ -112,27 +179,17 @@ def find_match(
     band_distance: int = 12,
     sample: bytes | None = None,
 ) -> ScreenReference | None:
-    candidates = []
-    for reference in references:
-        if (reference.width, reference.height) != (width, height):
-            continue
-        full_distance = hamming(reference.full_hash, full_hash)
-        band_distance_value = hamming(reference.band_hash, band_hash)
-        if (
-            full_distance > match_distance
-            or band_distance_value > band_distance
-        ):
-            continue
-        if sample is not None and reference.sample:
-            if len(sample) != len(reference.sample):
-                continue
-            mad, block_ratio = _pixel_metrics(sample, reference.sample)
-            if mad > MAD_DISTANCE or block_ratio > BLOCK_DIFF_RATIO:
-                continue
-        candidates.append((full_distance, reference.name, reference))
-    if not candidates:
-        return None
-    return min(candidates, key=lambda item: (item[0], item[1]))[2]
+    match, _ = find_match_with_details(
+        references,
+        full_hash,
+        band_hash,
+        width,
+        height,
+        match_distance=match_distance,
+        band_distance=band_distance,
+        sample=sample,
+    )
+    return match
 
 
 def _threshold(screens: dict[str, Any], key: str, default: int) -> int:
@@ -221,7 +278,7 @@ class ScreenCache:
         region: tuple[int, int, int, int] | None = None,
     ) -> tuple[list[dict] | None, str | None]:
         full_hash, band_hash, width, height = fingerprint(image)
-        reference = find_match(
+        reference, nearest = find_match_with_details(
             self.references,
             full_hash,
             band_hash,
@@ -233,6 +290,22 @@ class ScreenCache:
         )
         if reference is None:
             self.misses += 1
+            if nearest is None:
+                logger.debug(
+                    "screen cache miss: %sx%s, no same-size reference", width, height
+                )
+            else:
+                logger.debug(
+                    "screen cache miss: %sx%s nearest=%s full=%s band=%s "
+                    "mad=%s blocks=%s",
+                    width,
+                    height,
+                    nearest["nearest"],
+                    nearest["full_distance"],
+                    nearest["band_distance"],
+                    nearest["mad"],
+                    nearest["block_ratio"],
+                )
             return None, None
 
         try:

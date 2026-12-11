@@ -86,6 +86,7 @@ screens:
 - `tap.when_text` 与 `repeat.while_text` 始终实时 OCR，避免用缓存判断弹窗等状态。
 - 单个步骤可用 `cache: false` 强制实时 OCR。
 - 报告步骤里出现 `cache_hit: "<界面名>"`，流程报告顶层有 `screen_cache: {hits, misses, references}`。
+- 排查命中率时把 `emulens.flows` logger 开到 DEBUG；miss 会记录最近参考图的名称、双哈希距离与像素差。
 
 参考图来源：从 `output/flows/` 的结束/失败截图或手动截图复制到 `screens/`，每个界面一张；界面改版后替换 PNG 即可。
 

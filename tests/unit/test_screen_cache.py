@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import shutil
 from pathlib import Path
 
@@ -280,3 +281,16 @@ def test_lookup_misses_when_popup_covers_main(tmp_path: Path) -> None:
     cv2.imwrite(str(live), image)
 
     assert cache.lookup(live, ocr_items=lambda path: _items()) == (None, None)
+
+
+def test_lookup_logs_nearest_distances_on_miss(tmp_path: Path, caplog) -> None:
+    cache, _, _ = _cache_setup(tmp_path)
+    other = tmp_path / "other.png"
+    _scene(other, bottom_change=True)
+
+    with caplog.at_level(logging.DEBUG, logger="emulens.flows"):
+        cache.lookup(other, ocr_items=lambda path: _items())
+
+    assert "screen cache miss" in caplog.text
+    assert "nearest=main" in caplog.text
+    assert "full=" in caplog.text and "band=" in caplog.text
