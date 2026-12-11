@@ -8,7 +8,9 @@ defaults:
   timeout: 15
   interval: 1.0
 steps:
-  # 等文本出现后点击其中心
+  # 等文本出现后点击其中心。
+  # wait_text/assert_text/wait_gone 支持 region: [x, y, w, h]；
+  # 文案位置固定时加 region 只识别该区域，可显著降低 OCR 耗时。
   - action: wait_text
     keyword: 设置
   - action: tap_text

@@ -38,7 +38,9 @@ mcp = FastMCP(
         "需要坐标时先 capture_screen 拿到图片路径，再 find_text_coordinates(path, keyword)。"
         "滚动、输入文本、按键分别用 swipe、type_text、keyevent。\n"
         "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
-        "run_flow 执行并返回每步报告。\n"
+        "run_flow 执行并返回每步报告。"
+        "流程中位置固定的 wait_text/assert_text/wait_gone 加 region=[x, y, w, h] 限定识别区域，"
+        "可显著降低 OCR 耗时并减少误匹配。\n"
         "ocr_batch 提交后台任务后，用 get_task_status 轮询。\n"
         "注意：首次 OCR 会加载模型，可能很慢，属正常；"
         "tap_text 未找到文本时返回工具错误（消息以「未找到文本：」开头），"
@@ -247,7 +249,8 @@ def read_flow(path: str) -> dict:
 
 @mcp.tool()
 def write_flow(path: str, content: str) -> dict:
-    """创建或覆盖流程 YAML；写入前校验语法与动作，返回 name 与步骤数。"""
+    """创建或覆盖流程 YAML，写入前校验语法与动作，返回 name 与步骤数；
+    位置固定的 wait_text/assert_text/wait_gone 建议加 region=[x, y, w, h] 降低 OCR 耗时。"""
     return save_flow(path, content)
 
 
