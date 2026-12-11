@@ -6,7 +6,11 @@ from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
-from emulens.adb_capture import capture_screenshot, list_devices
+from emulens.adb_capture import (
+    capture_screenshot,
+    list_devices,
+)
+from emulens.adb_capture import get_device_info as adb_device_info
 from emulens.ocr import get_ocr_engine
 
 mcp = FastMCP("emulens")
@@ -26,6 +30,12 @@ def ocr_image(path: str) -> dict:
 def adb_list_devices() -> list[dict[str, str]]:
     """列出已连接的 ADB 设备。"""
     return list_devices()
+
+
+@mcp.tool()
+def get_device_info(serial: str) -> dict:
+    """获取设备型号、分辨率与 Android 版本（serial 例如 emulator-5554）。"""
+    return adb_device_info(serial)
 
 
 @mcp.tool()

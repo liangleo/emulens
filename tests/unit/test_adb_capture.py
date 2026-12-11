@@ -5,7 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from emulens.adb_capture import capture_screenshot, list_devices
+from emulens.adb_capture import (
+    capture_screenshot,
+    capture_screenshots,
+    get_device_info,
+    list_devices,
+)
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"fake-image-data"
 
@@ -58,3 +63,67 @@ def test_missing_adb_binary_raises_readable_error(monkeypatch) -> None:
 
     with pytest.raises(RuntimeError, match="找不到 adb"):
         list_devices()
+
+GETPROP = (
+    b"[ro.product.model]: [Pixel 8]\n"
+    b"[ro.build.version.release]: [15]\n"
+    b"[ro.build.version.sdk]: [35]\n"
+)
+WM_SIZE = b"Physical size: 1080x2400\nOverride size: 720x1600\n"
+
+
+def _router(*args, **kwargs):
+    command = args[0]
+    if "getprop" in command:
+        return _completed(GETPROP)
+    if "wm" in command:
+        return _completed(WM_SIZE)
+    if "screencap" in command:
+        if "192.168.1.2:5555" in command:
+            raise subprocess.CalledProcessError(1, command, b"", b"error: device offline")
+        return _completed(PNG)
+    raise AssertionError(f"unexpected adb command: {command}")
+
+
+def test_get_device_info_parses_props_and_resolution(monkeypatch) -> None:
+    monkeypatch.setattr("emulens.adb_capture.subprocess.run", _router)
+
+    assert get_device_info("emulator-5554") == {
+        "serial": "emulator-5554",
+        "model": "Pixel 8",
+        "android_version": "15",
+        "sdk": "35",
+        "resolution": "1080x2400",
+    }
+
+
+def test_get_device_info_missing_values_are_none(monkeypatch) -> None:
+    def runner(*args, **kwargs):
+        if "getprop" in args[0]:
+            return _completed(b"[ro.product.model]: [Pixel 8]\n")
+        return _completed(b"")
+
+    monkeypatch.setattr("emulens.adb_capture.subprocess.run", runner)
+
+    info = get_device_info("emulator-5554")
+    assert info["model"] == "Pixel 8"
+    assert info["android_version"] is None
+    assert info["resolution"] is None
+
+
+def test_capture_screenshots_isolates_failures(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("emulens.adb_capture.subprocess.run", _router)
+
+    results = capture_screenshots(
+        ["emulator-5554", "192.168.1.2:5555"], output_dir=tmp_path
+    )
+
+    assert results[0]["status"] == "success"
+    assert Path(results[0]["path"]) == tmp_path / "emulator-5554.png"
+    assert Path(results[0]["path"]).read_bytes() == PNG
+    assert results[1]["status"] == "error"
+    assert "offline" in results[1]["error"]
+
+
+def test_capture_screenshots_handles_empty_list(tmp_path: Path) -> None:
+    assert capture_screenshots([], output_dir=tmp_path) == []

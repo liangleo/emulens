@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from emulens.adb_capture import capture_screenshot, list_devices
+from emulens.adb_capture import (
+    capture_screenshot,
+    capture_screenshots,
+    get_device_info,
+    list_devices,
+)
 
 
 class EmulatorManager:
@@ -21,3 +26,16 @@ class EmulatorManager:
     def capture(self, serial: str, output: str = "output/screenshot.png"):
         self.require_device(serial)
         return capture_screenshot(serial, output)
+
+    def info(self, serial: str) -> dict[str, str | None]:
+        self.require_device(serial)
+        return get_device_info(serial)
+
+    def capture_many(
+        self,
+        serials: list[str] | None = None,
+        output_dir: str = "output/captures",
+    ) -> list[dict[str, str]]:
+        if serials is None:
+            serials = [device["serial"] for device in self.devices()]
+        return capture_screenshots(serials, output_dir=output_dir)

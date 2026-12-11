@@ -54,7 +54,9 @@ uv run emulens-ocr tests/fixtures/test.png
 
 ```bash
 uv run emulens-adb --list
+uv run emulens-adb --info 192.168.10.26:5561
 uv run emulens-adb --serial emulator-5554 --output output/screenshot.png
+uv run emulens-adb --all          # 截图所有在线设备到 output/captures/
 ```
 
 也可以直接调用 `adb`：
@@ -73,6 +75,7 @@ uv run emulens-server
 接口：
 - `GET /health`：服务状态
 - `GET /devices`：ADB 设备列表
+- `GET /devices/{serial}`：设备型号、分辨率与 Android 版本
 - `POST /ocr`：上传图片进行 OCR（multipart 字段名 `file`）
 - `POST /ocr/capture`：指定 `serial`，先截图再识别
 
@@ -85,7 +88,7 @@ curl -X POST "http://127.0.0.1:8000/ocr/capture?serial=emulator-5554"
 
 ## 7. MCP 服务器
 
-通过 stdio 暴露 `ocr_image`、`adb_list_devices`、`ocr_capture` 三个工具：
+通过 stdio 暴露 `ocr_image`、`adb_list_devices`、`get_device_info`、`ocr_capture` 四个工具：
 
 ```bash
 uv run emulens-mcp

@@ -8,7 +8,9 @@
 uv sync                                            # 安装依赖与 editable 包（Python 3.12）
 uv run emulens-ocr tests/fixtures/test.png          # 本地图片识别，结果写入 output/
 uv run emulens-adb --list                          # 列出 ADB 设备
+uv run emulens-adb --info 192.168.10.26:5561       # 设备型号/分辨率/Android 版本
 uv run emulens-adb --serial emulator-5554 --output output/screenshot.png
+uv run emulens-adb --all                           # 截图所有在线设备到 output/captures/
 uv run emulens-server                              # FastAPI 服务，127.0.0.1:8000
 uv run emulens-mcp                                 # MCP stdio 服务（.mcp.json 已注册）
 uv run pytest                                      # 单元测试（mock 模型与 adb）
@@ -23,10 +25,10 @@ uvx ruff check .                                   # lint（配置在 pyproject.
 - `src/emulens/ocr/engine.py` — 核心。`OCREngine` 接受可插拔 Provider，全局单例 `get_ocr_engine()` 被 CLI 与 HTTP/MCP 共用。`predict()` 返回 ROADMAP §5 的标准结构：`{task_id, device, image{width,height,path}, ocr{engine, init_duration_ms, duration_ms, text_count, items[{text,confidence,bbox,center}]}, status, created_at}`。
 - `src/emulens/ocr/providers/` — `base.py` 定义 `OCRProvider` Protocol 与 `TextItem`；`paddleocr_provider.py` 负责 PaddleOCR 3.x 懒加载与结果归一化。
 - `src/emulens/ocr_server.py` — FastAPI：`GET /health`、`GET /devices`、`POST /ocr`（multipart 字段 `file`）、`POST /ocr/capture?serial=`；`main()` 供 `emulens-server` 入口。
-- `src/emulens/mcp_server.py` — MCP stdio 服务（FastMCP），工具：`ocr_image(path)`、`adb_list_devices()`、`ocr_capture(serial)`；返回时去掉 `pages[].raw` 以控制上下文体积。
-- `src/emulens/adb_capture.py` — subprocess 调 `adb`；截图结果校验 PNG 魔数；`main()` 供 `emulens-adb` 入口。
+- `src/emulens/mcp_server.py` — MCP stdio 服务（FastMCP），工具：`ocr_image(path)`、`adb_list_devices()`、`get_device_info(serial)`、`ocr_capture(serial)`。
+- `src/emulens/adb_capture.py` — subprocess 调 `adb`；设备列表、设备信息解析、单/批量截图、PNG 魔数校验；`main()` 供 `emulens-adb` 入口。
 - `src/emulens/cli.py` — `emulens-ocr` 入口。
-- `src/emulens/emulator_manager.py` — 设备过滤/校验的薄封装。
+- `src/emulens/emulator_manager.py` — 在线过滤、serial 校验、`info()` 与 `capture_many()` 组合。
 - `src/emulens/image_processor.py` — OpenCV 读图/降采样/保存，OCR 主流程已用于获取尺寸与超大图预处理。
 - `tests/` — `unit/` 为 mock 单元测试；`integration/` 需 `EMULENS_RUN_OCR=1`；`fixtures/test.png` 为样例图。
 - `docs/architecture.md` — 分层、模块边界、数据流、并发模型与扩展点。
@@ -60,4 +62,5 @@ uvx ruff check .                                   # lint（配置在 pyproject.
 - 首次识别会触发模型下载/初始化，可能很慢；这是懒加载，不是 bug。
 - 模型目录仅在设置了 `PADDLE_OCR_DET_MODEL_DIR` / `PADDLE_OCR_REC_MODEL_DIR` 且目录完整时才传入，否则走 PaddleX 默认缓存（`~/.paddlex/official_models/`）。
 - `adb` 必须在 `PATH` 中；单进程 CPU 推理是当前基线，不要假设并发安全（引擎单例有锁，但推理本身串行）。
+- 批量截图逐台执行并捕获异常，单台离线只影响该项结果；截图写入 `output/captures/`。
 - 服务上传图片会落到临时文件并在 `finally` 中删除；`/ocr/capture` 的截图保留在 `output/`。

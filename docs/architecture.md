@@ -18,7 +18,7 @@
 | Provider 契约 | `src/emulens/ocr/providers/base.py` | `OCRProvider` Protocol、`TextItem` 数据类 | 标准库 |
 | PaddleOCR Provider | `src/emulens/ocr/providers/paddleocr_provider.py` | 模型懒加载、模型目录环境变量、3.x 结果归一化 | paddleocr、base |
 | 图片处理 | `src/emulens/image_processor.py` | OpenCV 读图、等比降采样、保存 | cv2 |
-| ADB | `src/emulens/adb_capture.py` | 设备列表、截图、PNG 魔数校验、超时与错误翻译 | subprocess |
+| ADB | `src/emulens/adb_capture.py` | 设备列表、设备信息（型号/分辨率/Android 版本）、单/批量截图、PNG 魔数校验、超时与错误翻译 | subprocess |
 | 设备管理 | `src/emulens/emulator_manager.py` | 在线过滤、serial 校验的薄封装 | adb_capture |
 | CLI | `src/emulens/cli.py` | `emulens-ocr` 入口 | ocr |
 | HTTP API | `src/emulens/ocr_server.py` | `/health`、`/devices`、`/ocr`、`/ocr/capture` | ocr、adb_capture、fastapi |
@@ -91,7 +91,8 @@
 - 单进程、CPU 推理；模型由 `get_ocr_engine()` 全局单例持有。
 - Provider 初始化使用 double-checked locking，避免重复加载；推理本身当前**未加锁**，默认串行使用。
 - FastAPI 的同步路由运行在线程池中，并发请求可能同时进入推理；在引入任务队列（Milestone 3）前，不要假设高并发安全。
-- 降采样临时文件写系统临时目录，`finally` 中删除；截图写 `output/` 并保留。
+- 降采样临时文件写系统临时目录，`finally` 中删除；单张截图写 `output/`，批量截图写 `output/captures/` 并保留。
+- 批量截图逐台执行并捕获异常，单台离线只影响该项结果，不中断其他设备。
 - 模型缓存由 PaddleX 管理（`~/.paddlex/official_models/`），项目 `models/` 仅存放可选的本地模型。
 
 ## 6. 扩展点

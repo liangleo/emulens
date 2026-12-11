@@ -8,7 +8,7 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 
-from emulens.adb_capture import capture_screenshot, list_devices
+from emulens.adb_capture import capture_screenshot, get_device_info, list_devices
 from emulens.ocr import get_ocr_engine
 
 app = FastAPI(
@@ -29,6 +29,17 @@ def devices():
         return {"devices": list_devices()}
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/devices/{serial}")
+def device_info(serial: str):
+    try:
+        return get_device_info(serial)
+    except RuntimeError as exc:
+        message = str(exc)
+        if any(marker in message for marker in ("未连接", "未授权", "offline", "not found")):
+            raise HTTPException(status_code=404, detail=message) from exc
+        raise HTTPException(status_code=500, detail=message) from exc
 
 
 @app.post("/ocr")

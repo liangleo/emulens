@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
+import re
 import subprocess
 from pathlib import Path
+
+_GETPROP_RE = re.compile(r"^\[([^\]]+)\]: \[(.*)\]$")
+_UNSAFE_SERIAL_RE = re.compile(r"[^A-Za-z0-9._-]")
 
 
 def _run_adb(*args: str, timeout: int = 20) -> subprocess.CompletedProcess[bytes]:
@@ -51,9 +56,64 @@ def capture_screenshot(serial: str, output: str | Path, timeout: int = 30) -> Pa
     return target
 
 
+def _parse_getprop(output: bytes) -> dict[str, str]:
+    props: dict[str, str] = {}
+    for line in output.decode("utf-8", errors="replace").splitlines():
+        match = _GETPROP_RE.match(line.strip())
+        if match:
+            props[match.group(1)] = match.group(2)
+    return props
+
+
+def get_device_info(serial: str) -> dict[str, str | None]:
+    props = _parse_getprop(_run_adb("-s", serial, "shell", "getprop").stdout)
+
+    resolution = None
+    wm_output = _run_adb("-s", serial, "shell", "wm", "size").stdout.decode(
+        "utf-8", errors="replace"
+    )
+    for line in wm_output.splitlines():
+        line = line.strip()
+        if line.startswith("Physical size:"):
+            resolution = line.split(":", 1)[1].strip() or None
+            break
+
+    return {
+        "serial": serial,
+        "model": props.get("ro.product.model"),
+        "android_version": props.get("ro.build.version.release"),
+        "sdk": props.get("ro.build.version.sdk"),
+        "resolution": resolution,
+    }
+
+
+def _safe_serial(serial: str) -> str:
+    return _UNSAFE_SERIAL_RE.sub("_", serial)
+
+
+def capture_screenshots(
+    serials: list[str],
+    output_dir: str | Path = "output/captures",
+    timeout: int = 30,
+) -> list[dict[str, str]]:
+    """Capture each device independently; one failure never stops the others."""
+    results: list[dict[str, str]] = []
+    for serial in serials:
+        target = Path(output_dir) / f"{_safe_serial(serial)}.png"
+        try:
+            path = capture_screenshot(serial, target, timeout=timeout)
+        except Exception as exc:
+            results.append({"serial": serial, "status": "error", "error": str(exc)})
+        else:
+            results.append({"serial": serial, "status": "success", "path": str(path)})
+    return results
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="ADB device screenshot helper")
     parser.add_argument("--list", action="store_true", help="列出已连接设备")
+    parser.add_argument("--info", metavar="SERIAL", help="输出设备信息 JSON")
+    parser.add_argument("--all", action="store_true", help="截图所有在线设备到 output/captures/")
     parser.add_argument("--serial", help="ADB serial，例如 emulator-5554")
     parser.add_argument("--output", default="output/screenshot.png")
     args = parser.parse_args()
@@ -63,8 +123,21 @@ def main() -> None:
             print(f'{device["serial"]}\t{device["state"]}\t{device["details"]}')
         return
 
+    if args.info:
+        print(json.dumps(get_device_info(args.info), ensure_ascii=False, indent=2))
+        return
+
+    if args.all:
+        serials = [device["serial"] for device in list_devices() if device["state"] == "device"]
+        for item in capture_screenshots(serials):
+            if item["status"] == "success":
+                print(f'{item["serial"]}\t{item["path"]}')
+            else:
+                print(f'{item["serial"]}\tERROR\t{item["error"]}')
+        return
+
     if not args.serial:
-        parser.error("截图时必须指定 --serial")
+        parser.error("截图时必须指定 --serial 或 --all")
     print(capture_screenshot(args.serial, args.output))
 
 
