@@ -48,6 +48,7 @@ export PADDLE_OCR_REC_MODEL_DIR="$PWD/models/PP-OCRv6_medium_rec"
 
 ```bash
 uv run emulens-ocr tests/fixtures/test.png
+uv run emulens-ocr tests/fixtures/test.png --region 0,0,720,640
 ```
 
 传入其他图片的路径即可。结果 JSON 保存在 `output/`。
@@ -99,9 +100,9 @@ uv run emulens-server
 - `POST /devices/{serial}/keyevent`：发送按键（`back`/`home`/`enter`/`menu`/`tab` 或 keycode）
 - `POST /devices/{serial}/clear_text`：光标移到末尾并删除 `count` 个字符
 - `POST /devices/{serial}/launch_app`：按包名启动 App
-- `POST /ocr`：上传图片进行 OCR（multipart 字段名 `file`）
+- `POST /ocr`：上传图片进行 OCR（multipart 字段名 `file`；可选 `region=x,y,w,h`）
 - `POST /ocr/capture`：指定 `serial`，先截图再识别；可选 `region=x,y,w,h`
-- `POST /ocr/batch`：批量提交设备识别任务
+- `POST /ocr/batch`：批量提交设备识别任务（可选 `region: [x, y, w, h]`）
 - `POST /tasks`、`GET /tasks/{task_id}`、`GET /results/{task_id}`：异步任务
 
 错误结构与错误码见 [docs/api.md](docs/api.md)。

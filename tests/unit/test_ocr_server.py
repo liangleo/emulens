@@ -70,7 +70,9 @@ def test_capture_endpoint(monkeypatch, tmp_path) -> None:
 
 def test_batch_endpoint_returns_task_ids(monkeypatch) -> None:
     monkeypatch.setattr(
-        server_module, "submit_batch", lambda scheduler, serials: ["t1", "t2"]
+        server_module,
+        "submit_batch",
+        lambda scheduler, serials, *, region=None: ["t1", "t2"],
     )
 
     response = client.post("/ocr/batch", json={"serials": ["a", "b"]})
@@ -495,3 +497,52 @@ def test_ocr_capture_sanitizes_serial(monkeypatch) -> None:
 
     assert captured["target"].parent == Path("output")
     assert "/" not in captured["target"].name
+
+
+def test_ocr_upload_passes_region(monkeypatch) -> None:
+    engine = _CaptureEngine()
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: engine)
+
+    response = client.post(
+        "/ocr?region=0,0,10,10",
+        files={"file": ("a.png", b"123", "image/png")},
+    )
+
+    assert response.status_code == 200
+    assert engine.calls[0]["region"] == (0, 0, 10, 10)
+
+
+def test_ocr_upload_rejects_bad_region(monkeypatch) -> None:
+    response = client.post(
+        "/ocr?region=0,0,10",
+        files={"file": ("a.png", b"123", "image/png")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_ocr_batch_passes_region(monkeypatch) -> None:
+    captured: dict = {}
+
+    def fake_submit(scheduler, serials, *, region=None):
+        captured.update(serials=serials, region=region)
+        return ["t1"]
+
+    monkeypatch.setattr(server_module, "submit_batch", fake_submit)
+
+    response = client.post(
+        "/ocr/batch", json={"serials": ["a"], "region": [0, 0, 10, 10]}
+    )
+
+    assert response.status_code == 200
+    assert captured["region"] == (0, 0, 10, 10)
+
+
+def test_ocr_batch_rejects_bad_region(monkeypatch) -> None:
+    response = client.post(
+        "/ocr/batch", json={"serials": ["a"], "region": [0, 0, 10]}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"

@@ -61,9 +61,9 @@
 | POST | `/devices/{serial}/keyevent` | 发送按键事件 |
 | POST | `/devices/{serial}/clear_text` | 光标移到末尾并删除 `count` 个字符 |
 | POST | `/devices/{serial}/launch_app` | 按包名启动 App |
-| POST | `/ocr` | 上传图片识别（multipart，字段 `file`） |
+| POST | `/ocr?region=` | 上传图片识别（multipart，字段 `file`；`region=x,y,w,h` 可选） |
 | POST | `/ocr/capture?serial=&region=` | 截图并识别；`region=x,y,w,h` 可选 |
-| POST | `/ocr/batch` | 批量提交设备识别任务 |
+| POST | `/ocr/batch` | 批量提交设备识别任务（可选 `region`） |
 | POST | `/tasks` | 提交单个异步任务 |
 | GET | `/tasks/{task_id}` | 任务状态 |
 | GET | `/results/{task_id}` | 任务结果 |
@@ -328,10 +328,11 @@ curl -s -X POST -H "Content-Type: application/json" \
 
 ## POST /ocr
 
-请求（multipart，字段 `file`）：
+请求（multipart，字段 `file`；可选 `region=x,y,w,h` 限定识别区域）：
 
 ```bash
 curl -s -F "file=@tests/fixtures/test.png" http://127.0.0.1:8000/ocr
+curl -s -F "file=@tests/fixtures/test.png" "http://127.0.0.1:8000/ocr?region=0,0,720,640"
 ```
 
 响应 `200`：见 [标准 OCR 结果](#标准-ocr-结果)，`device` 为 `null`。
@@ -386,17 +387,18 @@ curl -s -X POST "http://127.0.0.1:8000/ocr/capture?serial=127.0.0.1:5561"
 
 ## POST /ocr/batch
 
-请求：
+请求（`region` 可选，作用于每台设备）：
 
 ```json
 {
-  "serials": ["127.0.0.1:5561", "127.0.0.1:5563"]
+  "serials": ["127.0.0.1:5561", "127.0.0.1:5563"],
+  "region": [0, 0, 720, 640]
 }
 ```
 
 ```bash
 curl -s -X POST -H "Content-Type: application/json" \
-  -d '{"serials":["127.0.0.1:5561","127.0.0.1:5563"]}' \
+  -d '{"serials":["127.0.0.1:5561","127.0.0.1:5563"],"region":[0,0,720,640]}' \
   http://127.0.0.1:8000/ocr/batch
 ```
 

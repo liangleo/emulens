@@ -49,6 +49,7 @@ class ApiError(Exception):
 
 class BatchRequest(BaseModel):
     serials: list[str]
+    region: list[int] | None = None
 
 
 class TaskRequest(BaseModel):
@@ -280,7 +281,11 @@ def launch_app_device(serial: str, payload: LaunchAppRequest):
 
 
 @app.post("/ocr")
-async def ocr_upload(file: UploadFile = File(...)):
+async def ocr_upload(
+    file: UploadFile = File(...),
+    region: str | None = Query(None, description="识别区域 x,y,w,h"),
+):
+    parsed_region = _parse_region(region)
     suffix = Path(file.filename or "upload.png").suffix or ".png"
     content = await file.read(MAX_UPLOAD_BYTES + 1)
     if not content:
@@ -292,7 +297,7 @@ async def ocr_upload(file: UploadFile = File(...)):
         temp.write(content)
         temp_path = Path(temp.name)
     try:
-        return get_ocr_engine().predict(temp_path)
+        return get_ocr_engine().predict(temp_path, region=parsed_region)
     except Exception as exc:
         _raise_for(exc)
     finally:
@@ -321,8 +326,14 @@ def ocr_capture(
 def ocr_batch(payload: BatchRequest):
     if not payload.serials:
         raise ApiError(400, "INVALID_REQUEST", "serials 不能为空")
+    if payload.region is not None and len(payload.region) != 4:
+        raise ApiError(400, "INVALID_REQUEST", "region 需要 [x, y, w, h]")
     try:
-        task_ids = submit_batch(get_scheduler(), payload.serials)
+        task_ids = submit_batch(
+            get_scheduler(),
+            payload.serials,
+            region=tuple(payload.region) if payload.region else None,
+        )
     except RuntimeError as exc:
         if "队列已满" in str(exc):
             raise ApiError(503, "TASK_QUEUE_FULL", str(exc)) from exc

@@ -40,6 +40,7 @@ Only set these when the directories contain complete model files; otherwise Padd
 
 ```bash
 uv run emulens-ocr tests/fixtures/test.png
+uv run emulens-ocr tests/fixtures/test.png --region 0,0,720,640
 ```
 
 Pass any image path. The JSON result is written to `output/`.
@@ -92,9 +93,9 @@ Endpoints:
 - `POST /devices/{serial}/keyevent` — send a key event (`back`/`home`/`enter`/`menu`/`tab` or a keycode)
 - `POST /devices/{serial}/clear_text` — move the cursor to the end and delete `count` characters
 - `POST /devices/{serial}/launch_app` — launch an app by package name
-- `POST /ocr` — upload an image for OCR (multipart field `file`)
+- `POST /ocr?region=` — upload an image for OCR (multipart field `file`; optional `region=x,y,w,h`)
 - `POST /ocr/capture?serial=&region=` — capture then OCR (optional `region=x,y,w,h`)
-- `POST /ocr/batch` — submit batch device OCR tasks
+- `POST /ocr/batch` — submit batch device OCR tasks (optional `region: [x, y, w, h]`)
 - `POST /tasks`, `GET /tasks/{task_id}`, `GET /results/{task_id}` — asynchronous tasks
 
 Error structure and codes: [docs/api.md](docs/api.md).

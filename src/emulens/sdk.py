@@ -125,12 +125,17 @@ class EmuLens:
         )
 
     def submit_batch(
-        self, serials: list[str], *, output_dir: str | Path | None = None
+        self,
+        serials: list[str],
+        *,
+        output_dir: str | Path | None = None,
+        region: list[int] | None = None,
     ) -> list[str]:
         return submit_batch_tasks(
             get_scheduler(),
             serials,
             output_dir=output_dir or self._output_dir / "captures",
+            region=tuple(region) if region else None,
         )
 
     def task_status(self, task_id: str) -> dict[str, Any]:

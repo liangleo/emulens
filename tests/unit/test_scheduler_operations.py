@@ -12,8 +12,8 @@ class FakeEngine:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict | None]] = []
 
-    def predict(self, image, device=None) -> dict:
-        self.calls.append((str(image), device))
+    def predict(self, image, device=None, region=None) -> dict:
+        self.calls.append((str(image), device, region))
         return {"image": str(image), "device": device}
 
 
@@ -37,7 +37,7 @@ def test_submit_ocr_runs_predict(engine, scheduler) -> None:
     )
 
     assert task["status"] == "success"
-    assert engine.calls == [("a.png", {"serial": "x"})]
+    assert engine.calls == [("a.png", {"serial": "x"}, None)]
     assert task["result"]["task_id"] == task["task_id"]
 
 
@@ -75,3 +75,34 @@ def test_submit_batch_returns_one_id_per_device(
 
     assert len(task_ids) == 2
     assert len(engine.calls) == 2
+
+def test_submit_device_ocr_passes_region(
+    engine, scheduler, monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        operations, "capture_screenshot", lambda serial, target: Path(target)
+    )
+
+    scheduler.wait(
+        operations.submit_device_ocr(
+            scheduler, "192.168.1.2:5555", output_dir=tmp_path, region=(0, 0, 10, 10)
+        ),
+        timeout=2,
+    )
+
+    assert engine.calls[0][2] == (0, 0, 10, 10)
+
+
+def test_submit_batch_passes_region(
+    engine, scheduler, monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        operations, "capture_screenshot", lambda serial, target: Path(target)
+    )
+
+    task_ids = operations.submit_batch(
+        scheduler, ["a"], output_dir=tmp_path, region=(1, 2, 3, 4)
+    )
+    scheduler.wait(task_ids[0], timeout=2)
+
+    assert engine.calls[0][2] == (1, 2, 3, 4)

@@ -280,3 +280,32 @@ def test_ocr_device_rejects_bad_region() -> None:
 
     with pytest.raises(ValueError, match="region 需要"):
         server_module.ocr_device("emulator-5554", region=[0, 0, 100])
+
+
+def test_ocr_image_passes_region(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    engine = _RegionEngine()
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: engine)
+
+    server_module.ocr_image("a.png", region=[0, 0, 10, 10])
+
+    assert engine.regions == [(0, 0, 10, 10)]
+
+
+def test_ocr_batch_passes_region(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    captured: dict = {}
+
+    def fake_submit(scheduler, serials, *, region=None):
+        captured.update(serials=serials, region=region)
+        return ["t1"]
+
+    monkeypatch.setattr(server_module, "get_scheduler", lambda: object())
+    monkeypatch.setattr(server_module, "submit_batch", fake_submit)
+
+    result = server_module.ocr_batch(["a"], region=[0, 0, 10, 10])
+
+    assert result == {"status": "queued", "task_ids": ["t1"]}
+    assert captured["region"] == (0, 0, 10, 10)

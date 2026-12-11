@@ -4,12 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
 ### Added
 
 - MCP server sends onboarding `instructions` on connect; `docs/mcp.md` documents prerequisites and a first-use verification chain.
 - `swipe`, `type_text` and `keyevent` are exposed over HTTP (`/devices/{serial}/swipe`, `/type_text`, `/keyevent`), MCP (`swipe`, `type_text`, `keyevent`) and the SDK (`EmuLens.swipe`, `type_text`, `keyevent`).
-- `region` support in MCP `find_text`, `find_text_coordinates`, `tap_text` and in SDK `ocr_image`, `find_text`, `find_text_coordinates`.
-- `ocr_device` / `/ocr/capture` accept `region`: MCP `ocr_device(serial, region?)`, HTTP `?region=x,y,w,h`, SDK `EmuLens.ocr_device(..., region=...)`.
+- `region` is supported everywhere OCR runs: MCP `ocr_image`, `ocr_device`, `ocr_batch`, `find_text`, `find_text_coordinates`, `tap_text`; HTTP `/ocr`, `/ocr/capture`, `/ocr/batch`; SDK `ocr_image`, `ocr_device`, `find_text`, `find_text_coordinates`, `submit_batch`; and `emulens-ocr --region`.
 - Real-device input integration tests gated by `EMULENS_RUN_ADB=1` (optional `EMULENS_ADB_SERIAL`), covering `keyevent`, `launch_app`, `swipe`, `type_text` (ASCII and non-ASCII) and `clear_text`.
 - `clear_text` and `launch_app` are exposed over HTTP (`/devices/{serial}/clear_text`, `/launch_app`), MCP (`clear_text`, `launch_app`) and the SDK (`EmuLens.clear_text`, `launch_app`).
 
@@ -69,6 +70,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - MCP list results are wrapped in objects (`{devices: [...]}`, `{coordinates: [...]}`) so clients receive valid JSON text.
 - Import-time name shadowing in the MCP server that broke `list_devices`.
 
-[Unreleased]: https://github.com/liangleo/emulens/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/liangleo/emulens/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/liangleo/emulens/releases/tag/v1.1.0
 [1.0.1]: https://github.com/liangleo/emulens/releases/tag/v1.0.1
 [1.0.0]: https://github.com/liangleo/emulens/releases/tag/v1.0.0

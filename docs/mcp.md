@@ -47,9 +47,9 @@ Agent 首次握手时还会收到服务内置的 `instructions`（同一份要�
 | `list_devices` | — | `{devices:[...]}`（serial/state/details） |
 | `get_device_info` | `serial` | 型号、分辨率、Android 版本、SDK |
 | `capture_screen` | `serial` | `{serial, status, path}` |
-| `ocr_image` | `path` | 标准 OCR 结果 |
+| `ocr_image` | `path, region?` | 标准 OCR 结果 |
 | `ocr_device` | `serial, region?` | 截图后识别，`device.serial` 已填充 |
-| `ocr_batch` | `serials: list[str]` | `{status:"queued", task_ids}` |
+| `ocr_batch` | `serials: list[str], region?` | `{status:"queued", task_ids}` |
 | `find_text` | `path, keyword, mode?, ignore_case?, min_confidence?, region?` | `{keyword, matches}` |
 | `find_text_coordinates` | 同上 | `{coordinates:[[x,y],...]}` |
 | `tap` | `serial, x, y` | `{serial, x, y, status}` |

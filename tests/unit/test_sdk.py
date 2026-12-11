@@ -120,8 +120,15 @@ def test_submit_batch_uses_scheduler(monkeypatch) -> None:
 
     monkeypatch.setattr(sdk_module, "get_scheduler", lambda: scheduler)
 
-    def fake_submit_batch(target, serials, *, output_dir="output/captures"):
-        captured.update(scheduler=target, serials=serials, output_dir=str(output_dir))
+    def fake_submit_batch(
+        target, serials, *, output_dir="output/captures", region=None
+    ):
+        captured.update(
+            scheduler=target,
+            serials=serials,
+            output_dir=str(output_dir),
+            region=region,
+        )
         return ["t1", "t2"]
 
     monkeypatch.setattr(sdk_module, "submit_batch_tasks", fake_submit_batch)
@@ -216,3 +223,19 @@ def test_ocr_device_passes_region(engine, monkeypatch, tmp_path: Path) -> None:
     )
 
     assert engine.calls[0][2] == (0, 0, 10, 10)
+
+
+def test_submit_batch_passes_region(monkeypatch) -> None:
+    captured: dict = {}
+
+    monkeypatch.setattr(sdk_module, "get_scheduler", lambda: object())
+
+    def fake_submit_batch(scheduler, serials, *, output_dir="output/captures", region=None):
+        captured.update(region=region)
+        return ["t1"]
+
+    monkeypatch.setattr(sdk_module, "submit_batch_tasks", fake_submit_batch)
+
+    EmuLens().submit_batch(["a"], region=[0, 0, 10, 10])
+
+    assert captured["region"] == (0, 0, 10, 10)

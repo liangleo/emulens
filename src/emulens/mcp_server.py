@@ -95,9 +95,10 @@ def capture_screen(serial: str) -> dict:
 
 
 @mcp.tool()
-def ocr_image(path: str) -> dict:
-    """识别本地图片中的文字，返回文本、置信度和坐标框。"""
-    return _predict(path)
+def ocr_image(path: str, region: list[int] | None = None) -> dict:
+    """识别本地图片中的文字，返回文本、置信度和坐标框；
+    region=[x, y, w, h] 限定识别区域。"""
+    return _predict(path, region=_region(region))
 
 
 @mcp.tool()
@@ -113,9 +114,13 @@ def ocr_device(serial: str, region: list[int] | None = None) -> dict:
 
 
 @mcp.tool()
-def ocr_batch(serials: list[str]) -> dict:
-    """提交多设备截图+识别任务，返回任务 ID 列表。"""
-    return {"status": "queued", "task_ids": submit_batch(get_scheduler(), serials)}
+def ocr_batch(serials: list[str], region: list[int] | None = None) -> dict:
+    """提交多设备截图+识别任务，返回任务 ID 列表；region=[x, y, w, h] 限定识别区域。"""
+    parsed_region = _region(region)
+    return {
+        "status": "queued",
+        "task_ids": submit_batch(get_scheduler(), serials, region=parsed_region),
+    }
 
 
 @mcp.tool()
