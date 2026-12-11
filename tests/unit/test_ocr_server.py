@@ -209,3 +209,15 @@ def test_vision_find_missing_image_returns_404(monkeypatch) -> None:
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "IMAGE_NOT_FOUND"
+
+
+def test_task_submit_queue_full_returns_503(monkeypatch) -> None:
+    def full(*args, **kwargs):
+        raise RuntimeError("任务队列已满")
+
+    monkeypatch.setattr(server_module, "submit_ocr", full)
+
+    response = client.post("/tasks", json={"type": "ocr_image", "image_path": "a.png"})
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "TASK_QUEUE_FULL"

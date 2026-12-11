@@ -4,7 +4,7 @@
 
 A local OCR and computer-vision toolkit for Android emulators, powered by PaddleOCR 3.8.0 and PaddlePaddle 3.2.0. It provides image OCR, ADB capture, a FastAPI service and an MCP server. Initial platform: macOS Apple Silicon / Python 3.12.
 
-See [docs/architecture.md](docs/architecture.md) for the architecture and [ROADMAP.md](ROADMAP.md) for the roadmap.
+See [docs/architecture.md](docs/architecture.md) for the architecture and [ROADMAP.md](ROADMAP.md) for the roadmap. Install: [docs/installation.md](docs/installation.md). Problems: [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## 1. Requirements
 
@@ -61,7 +61,7 @@ Region OCR is supported with `predict(..., region=(x, y, w, h))`; coordinates re
 
 ```bash
 uv run emulens-adb --list
-uv run emulens-adb --info 192.168.10.26:5561
+uv run emulens-adb --info 127.0.0.1:5561
 uv run emulens-adb --serial emulator-5554 --output output/screenshot.png
 uv run emulens-adb --all          # capture every online device into output/captures/
 ```
@@ -116,7 +116,7 @@ from emulens.scheduler import TaskScheduler
 from emulens.scheduler.operations import submit_batch
 
 scheduler = TaskScheduler()
-task_ids = submit_batch(scheduler, ["192.168.10.26:5561"])
+task_ids = submit_batch(scheduler, ["127.0.0.1:5561"])
 task = scheduler.wait(task_ids[0])
 print(task["status"], task["result"]["ocr"]["text_count"])
 scheduler.shutdown()

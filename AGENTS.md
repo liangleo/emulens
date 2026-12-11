@@ -8,7 +8,7 @@
 uv sync                                            # 安装依赖与 editable 包（Python 3.12）
 uv run emulens-ocr tests/fixtures/test.png          # 本地图片识别，结果写入 output/
 uv run emulens-adb --list                          # 列出 ADB 设备
-uv run emulens-adb --info 192.168.10.26:5561       # 设备型号/分辨率/Android 版本
+uv run emulens-adb --info 127.0.0.1:5561       # 设备型号/分辨率/Android 版本
 uv run emulens-adb --serial emulator-5554 --output output/screenshot.png
 uv run emulens-adb --all                           # 截图所有在线设备到 output/captures/
 uv run emulens-server                              # FastAPI 服务，127.0.0.1:8000
@@ -37,7 +37,7 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - `scripts/benchmark.py` — 5 设备批量 OCR 基准，输出 `output/benchmark.json`。
 - `src/emulens/image_processor.py` — OpenCV 读图/降采样/保存，OCR 主流程已用于获取尺寸与超大图预处理。
 - `tests/` — `unit/` 为 mock 单元测试；`integration/` 需 `EMULENS_RUN_OCR=1`；`fixtures/test.png` 为样例图。
-- `docs/architecture.md` — 分层、模块边界、数据流、并发模型与扩展点。
+- `docs/architecture.md` — 分层、模块边界、数据流、并发模型与扩展点；`docs/installation.md`、`docs/troubleshooting.md` 为安装与排障。
 
 ## 开发流程（superpowers）
 

@@ -172,16 +172,21 @@ def ocr_batch(payload: BatchRequest):
 @app.post("/tasks")
 def create_task(payload: TaskRequest):
     scheduler = get_scheduler()
-    if payload.type == "ocr_image":
-        if not payload.image_path:
-            raise ApiError(400, "INVALID_REQUEST", "ocr_image 需要 image_path")
-        task_id = submit_ocr(scheduler, payload.image_path)
-    elif payload.type == "device_ocr":
-        if not payload.serial:
-            raise ApiError(400, "INVALID_REQUEST", "device_ocr 需要 serial")
-        task_id = submit_device_ocr(scheduler, payload.serial)
-    else:
-        raise ApiError(400, "INVALID_REQUEST", f"未知任务类型：{payload.type}")
+    try:
+        if payload.type == "ocr_image":
+            if not payload.image_path:
+                raise ApiError(400, "INVALID_REQUEST", "ocr_image 需要 image_path")
+            task_id = submit_ocr(scheduler, payload.image_path)
+        elif payload.type == "device_ocr":
+            if not payload.serial:
+                raise ApiError(400, "INVALID_REQUEST", "device_ocr 需要 serial")
+            task_id = submit_device_ocr(scheduler, payload.serial)
+        else:
+            raise ApiError(400, "INVALID_REQUEST", f"未知任务类型：{payload.type}")
+    except RuntimeError as exc:
+        if "队列已满" in str(exc):
+            raise ApiError(503, "TASK_QUEUE_FULL", str(exc)) from exc
+        raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
     return {"status": "queued", "task_id": task_id}
 
 

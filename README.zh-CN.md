@@ -5,7 +5,7 @@
 面向 Android 模拟器的本地 OCR 与视觉工具包：PaddleOCR 3.8.0 + PaddlePaddle 3.2.0，
 支持本地图片识别、ADB 截图、FastAPI 服务与 MCP 接入。初始平台 macOS Apple Silicon / Python 3.12。
 
-架构设计见 [docs/architecture.md](docs/architecture.md)，功能规划见 [ROADMAP.md](ROADMAP.md)。
+架构设计见 [docs/architecture.md](docs/architecture.md)，功能规划见 [ROADMAP.md](ROADMAP.md)。安装见 [docs/installation.md](docs/installation.md)，常见问题见 [docs/troubleshooting.md](docs/troubleshooting.md)。
 
 ## 1. 环境要求
 
@@ -69,7 +69,7 @@ print(find_text(result["ocr"]["items"], "BOSS", mode="fuzzy"))
 
 ```bash
 uv run emulens-adb --list
-uv run emulens-adb --info 192.168.10.26:5561
+uv run emulens-adb --info 127.0.0.1:5561
 uv run emulens-adb --serial emulator-5554 --output output/screenshot.png
 uv run emulens-adb --all          # 截图所有在线设备到 output/captures/
 ```
@@ -125,7 +125,7 @@ from emulens.scheduler import TaskScheduler
 from emulens.scheduler.operations import submit_batch
 
 scheduler = TaskScheduler()
-task_ids = submit_batch(scheduler, ["192.168.10.26:5561"])
+task_ids = submit_batch(scheduler, ["127.0.0.1:5561"])
 task = scheduler.wait(task_ids[0])
 print(task["status"], task["result"]["ocr"]["text_count"])
 scheduler.shutdown()

@@ -2,6 +2,50 @@
 
 默认监听 `127.0.0.1:8000`，启动：`uv run emulens-server`。当前无鉴权，仅限本机使用。
 
+- 基础地址：`http://127.0.0.1:8000`
+- JSON 请求使用 `Content-Type: application/json`；图片上传使用 `multipart/form-data`，字段名 `file`
+- 设备 `serial` 直接放在路径/查询参数中，例如 `127.0.0.1:5561`、`emulator-5554`
+- 错误响应统一为 [错误结构](#错误结构)
+
+## 标准 OCR 结果
+
+`/ocr`、`/ocr/capture`、`/results/{task_id}` 成功时返回同一结构（`items` 示例只展示一条）：
+
+```json
+{
+  "schema_version": "1.0",
+  "task_id": "task-12b30d230344",
+  "device": null,
+  "image": {
+    "width": 1536,
+    "height": 1024,
+    "path": "/tmp/emulens-upload-xxxx.png"
+  },
+  "ocr": {
+    "engine": "paddleocr",
+    "init_duration_ms": 0.0,
+    "duration_ms": 11169.59,
+    "text_count": 116,
+    "items": [
+      {
+        "text": "怪物图鉴",
+        "confidence": 0.9995,
+        "bbox": [[36, 12], [306, 12], [306, 83], [36, 83]],
+        "center": [171, 48]
+      }
+    ]
+  },
+  "status": "success",
+  "created_at": "2026-12-11T12:00:00+08:00"
+}
+```
+
+说明：
+
+- `items` 仅展示首条，实际按 `text_count` 返回全部。
+- `device` 在纯图片识别时为 `null`，设备截图识别时为 `{"serial": "..."}`。
+- 上传图片的 `image.path` 指向临时文件，响应返回后会被删除；设备截图路径保留在 `output/`。
+
 ## 端点
 
 | Method | Endpoint | 说明 |
@@ -18,28 +62,268 @@
 | GET | `/results/{task_id}` | 任务结果 |
 | POST | `/vision/find` | 图片关键词定位（可指定区域） |
 
-## 任务
+## GET /health
 
-```json
-POST /ocr/batch
-{"serials": ["192.168.10.26:5561"]}
-=> {"status": "queued", "task_ids": ["task-..."]}
+请求：
 
-POST /tasks
-{"type": "ocr_image", "image_path": "tests/fixtures/test.png"}
-{"type": "device_ocr", "serial": "192.168.10.26:5561"}
-=> {"status": "queued", "task_id": "task-..."}
+```bash
+curl -s http://127.0.0.1:8000/health
 ```
 
-状态取值：`queued`、`running`、`success`、`failed`、`cancelled`。
-
-- `GET /results/{id}`：成功返回标准 OCR 结果（200）；未完成返回 202 与状态；失败返回 409。
-- 队列满返回 503 `TASK_QUEUE_FULL`。
-
-## 关键词定位
+响应 `200`：
 
 ```json
-POST /vision/find
+{"status": "ok", "service": "emulens"}
+```
+
+## GET /devices
+
+请求：
+
+```bash
+curl -s http://127.0.0.1:8000/devices
+```
+
+响应 `200`：
+
+```json
+{
+  "devices": [
+    {
+      "serial": "127.0.0.1:5561",
+      "state": "device",
+      "details": "product:2512BPNDAC model:2512BPNDAC device:star2qltechn transport_id:5"
+    },
+    {
+      "serial": "emulator-5554",
+      "state": "offline",
+      "details": ""
+    }
+  ]
+}
+```
+
+错误：`500 ADB_ERROR`（`adb` 不可用或命令失败）。
+
+## GET /devices/{serial}
+
+请求：
+
+```bash
+curl -s http://127.0.0.1:8000/devices/127.0.0.1:5561
+```
+
+响应 `200`：
+
+```json
+{
+  "serial": "127.0.0.1:5561",
+  "model": "2512BPNDAC",
+  "android_version": "14",
+  "sdk": "34",
+  "resolution": "720x1280"
+}
+```
+
+字段缺失时为 `null`。错误：`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+
+## POST /devices/{serial}/capture
+
+请求（无请求体）：
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/devices/127.0.0.1:5561/capture
+```
+
+响应 `200`：
+
+```json
+{
+  "serial": "127.0.0.1:5561",
+  "status": "success",
+  "path": "output/127.0.0.1_5561.png"
+}
+```
+
+错误：`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`。
+
+## POST /ocr
+
+请求（multipart，字段 `file`）：
+
+```bash
+curl -s -F "file=@tests/fixtures/test.png" http://127.0.0.1:8000/ocr
+```
+
+响应 `200`：见 [标准 OCR 结果](#标准-ocr-结果)，`device` 为 `null`。
+
+错误：
+
+- `400 INVALID_REQUEST`：上传文件为空
+- `413 INVALID_REQUEST`：超过 20 MB 上限
+- `400 INVALID_IMAGE`：图片无法读取
+- `500 OCR_FAILED`：识别失败
+
+## POST /ocr/capture
+
+请求：
+
+```bash
+curl -s -X POST "http://127.0.0.1:8000/ocr/capture?serial=127.0.0.1:5561"
+```
+
+响应 `200`：标准 OCR 结果，示例差异如下：
+
+```json
+{
+  "schema_version": "1.0",
+  "task_id": "task-9b0f6c2d4e11",
+  "device": {"serial": "127.0.0.1:5561"},
+  "image": {
+    "width": 720,
+    "height": 1280,
+    "path": "output/127.0.0.1_5561_capture.png"
+  },
+  "ocr": {
+    "engine": "paddleocr",
+    "init_duration_ms": 0.0,
+    "duration_ms": 7189.93,
+    "text_count": 47,
+    "items": [
+      {
+        "text": "设置",
+        "confidence": 0.9981,
+        "bbox": [[100, 200], [180, 200], [180, 240], [100, 240]],
+        "center": [140, 220]
+      }
+    ]
+  },
+  "status": "success",
+  "created_at": "2026-12-11T12:00:00+08:00"
+}
+```
+
+错误：`404 DEVICE_OFFLINE`、`504 ADB_TIMEOUT`、`500 ADB_ERROR`、`500 OCR_FAILED`。
+
+## POST /ocr/batch
+
+请求：
+
+```json
+{
+  "serials": ["127.0.0.1:5561", "127.0.0.1:5563"]
+}
+```
+
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"serials":["127.0.0.1:5561","127.0.0.1:5563"]}' \
+  http://127.0.0.1:8000/ocr/batch
+```
+
+响应 `200`：
+
+```json
+{
+  "status": "queued",
+  "task_ids": ["task-5f2c1a9b7d31", "task-8a1e4c6b2d90"]
+}
+```
+
+错误：
+
+- `400 INVALID_REQUEST`：`serials` 为空
+- `503 TASK_QUEUE_FULL`：队列已满
+
+## POST /tasks
+
+请求（二选一）：
+
+```json
+{"type": "ocr_image", "image_path": "tests/fixtures/test.png"}
+```
+
+```json
+{"type": "device_ocr", "serial": "127.0.0.1:5561"}
+```
+
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"type":"device_ocr","serial":"127.0.0.1:5561"}' \
+  http://127.0.0.1:8000/tasks
+```
+
+响应 `200`：
+
+```json
+{"status": "queued", "task_id": "task-5f2c1a9b7d31"}
+```
+
+错误：`400 INVALID_REQUEST`（缺少 `image_path`/`serial` 或未知 `type`）、`503 TASK_QUEUE_FULL`。
+
+## GET /tasks/{task_id}
+
+请求：
+
+```bash
+curl -s http://127.0.0.1:8000/tasks/task-5f2c1a9b7d31
+```
+
+响应 `200`（运行中示例）：
+
+```json
+{
+  "task_id": "task-5f2c1a9b7d31",
+  "kind": "device_ocr",
+  "device": {"serial": "127.0.0.1:5561"},
+  "status": "running",
+  "attempts": 1,
+  "created_at": "2026-12-11T12:00:00+08:00",
+  "started_at": "2026-12-11T12:00:01+08:00",
+  "finished_at": null,
+  "duration_ms": null,
+  "result": null,
+  "error": null
+}
+```
+
+任务成功后 `result` 为标准 OCR 结果，`status` 为 `success`；失败时 `status` 为 `failed` 且 `error` 为错误信息。
+
+错误：`404 INVALID_REQUEST`（任务不存在）。
+
+## GET /results/{task_id}
+
+请求：
+
+```bash
+curl -s http://127.0.0.1:8000/results/task-5f2c1a9b7d31
+```
+
+未完成时响应 `202`：
+
+```json
+{"status": "running", "task_id": "task-5f2c1a9b7d31"}
+```
+
+成功时响应 `200`：标准 OCR 结果（见 [标准 OCR 结果](#标准-ocr-结果)）。
+
+失败时响应 `409`：
+
+```json
+{
+  "schema_version": "1.0",
+  "status": "error",
+  "error": {"code": "TASK_FAILED", "message": "ADB 命令失败：error: device 'x' not found"}
+}
+```
+
+任务不存在时响应 `404 INVALID_REQUEST`。
+
+## POST /vision/find
+
+请求：
+
+```json
 {
   "image_path": "tests/fixtures/test.png",
   "keyword": "BOSS",
@@ -48,10 +332,38 @@ POST /vision/find
   "min_confidence": 0.9,
   "region": [0, 0, 1536, 120]
 }
-=> {"keyword": "BOSS", "matches": [{"text": "灾厄级BOSS", "confidence": 0.99, "bbox": [], "center": [1407, 46]}]}
 ```
 
-`mode` 支持 `contains`（默认）、`exact`、`fuzzy`；`region` 可选，坐标为原图像素。
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"image_path":"tests/fixtures/test.png","keyword":"BOSS"}' \
+  http://127.0.0.1:8000/vision/find
+```
+
+响应 `200`：
+
+```json
+{
+  "keyword": "BOSS",
+  "matches": [
+    {
+      "text": "灾厄级BOSS",
+      "confidence": 0.9997,
+      "bbox": [[1337, 33], [1477, 33], [1477, 60], [1337, 60]],
+      "center": [1407, 46]
+    }
+  ]
+}
+```
+
+参数：
+
+- `mode`：`contains`（默认，子串）、`exact`（完全相等）、`fuzzy`（相似度 ≥ 0.6）
+- `ignore_case`：仅影响拉丁字母比较
+- `min_confidence`：过滤低置信度条目；`null` 条目保留
+- `region`：可选 `[x, y, w, h]`，必须在原图范围内，坐标仍相对原图
+
+错误：`400 INVALID_REQUEST`（未知模式或 `region` 长度不为 4）、`404 IMAGE_NOT_FOUND`、`400 INVALID_IMAGE`。
 
 ## 错误结构
 
@@ -75,14 +387,4 @@ POST /vision/find
 | `TASK_QUEUE_FULL` | 503 | 任务队列已满 |
 | `TASK_FAILED` | 409 | 任务执行失败 |
 
-## 示例
-
-```bash
-curl -s http://127.0.0.1:8000/health
-curl -s http://127.0.0.1:8000/devices
-curl -s -F "file=@tests/fixtures/test.png" http://127.0.0.1:8000/ocr
-curl -s -X POST -H "Content-Type: application/json" \
-  -d '{"serials":["192.168.10.26:5561"]}' http://127.0.0.1:8000/ocr/batch
-```
-
-完整客户端示例见 [examples/api_client.py](../examples/api_client.py)。
+完整客户端示例见 [examples/api_client.py](../examples/api_client.py)；MCP 工具见 [mcp.md](mcp.md)。

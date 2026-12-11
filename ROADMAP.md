@@ -411,7 +411,7 @@ emulens/
   "schema_version": "1.0",
   "task_id": "task-001",
   "device": {
-    "serial": "192.168.10.26:5557",
+    "serial": "127.0.0.1:5557",
     "model": "2512BPNDAC"
   },
   "image": {
