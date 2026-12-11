@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Project-specific ---
+.DS_Store
+.codegraph/
+
+# 生成的识别结果与截图
+output/
+
+# 项目级模型资产（体积大，按需单独管理）
+models/*
+!models/.gitkeep

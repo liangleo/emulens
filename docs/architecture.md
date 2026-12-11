@@ -1,0 +1,155 @@
+# EmuLens 架构设计
+
+> 本文描述技术结构、模块边界与数据流。功能规划与里程碑见 [ROADMAP.md](../ROADMAP.md)；使用方式见 [README.md](../README.md)。
+
+## 1. 总体分层
+
+![EmuLens 系统组件图](diagrams/architecture-component.drawio.svg)
+
+> 图示源文件为 `docs/diagrams/*.drawio.svg`，可用 draw.io 直接打开编辑。
+
+原则：上层入口只依赖 `emulens.ocr.get_ocr_engine()` 与 `emulens.adb_capture` 的公开函数；OCR 引擎不感知 HTTP/MCP/CLI；Provider 不感知业务入口。
+
+## 2. 模块职责
+
+| 模块 | 路径 | 职责 | 允许依赖 |
+|---|---|---|---|
+| OCR 引擎 | `src/emulens/ocr/engine.py` | 输入校验、读图取尺寸、超大图降采样、计时、置信度过滤、坐标还原、标准结果组装、单例 | providers、image_processor |
+| Provider 契约 | `src/emulens/ocr/providers/base.py` | `OCRProvider` Protocol、`TextItem` 数据类 | 标准库 |
+| PaddleOCR Provider | `src/emulens/ocr/providers/paddleocr_provider.py` | 模型懒加载、模型目录环境变量、3.x 结果归一化 | paddleocr、base |
+| 图片处理 | `src/emulens/image_processor.py` | OpenCV 读图、等比降采样、保存 | cv2 |
+| ADB | `src/emulens/adb_capture.py` | 设备列表、截图、PNG 魔数校验、超时与错误翻译 | subprocess |
+| 设备管理 | `src/emulens/emulator_manager.py` | 在线过滤、serial 校验的薄封装 | adb_capture |
+| CLI | `src/emulens/cli.py` | `emulens-ocr` 入口 | ocr |
+| HTTP API | `src/emulens/ocr_server.py` | `/health`、`/devices`、`/ocr`、`/ocr/capture` | ocr、adb_capture、fastapi |
+| MCP | `src/emulens/mcp_server.py` | `ocr_image`、`adb_list_devices`、`ocr_capture` 工具 | ocr、adb_capture、mcp |
+
+依赖规则：
+
+- `image_processor` 与 `adb_capture` 不依赖 OCR 相关模块。
+- `providers` 不依赖 `engine`、`ocr_server`、`mcp_server`。
+- 跨层共享的数据结构只有 `TextItem`（provider 输出）和 `predict()` 的标准结果（对外契约）。
+
+## 3. 一次 OCR 请求的数据流
+
+1. 入口收到本地图片路径、HTTP 上传（落临时文件）或 ADB 截图路径。
+2. `OCREngine.predict()` 校验文件存在，用 OpenCV 读取原图并记录 `width`/`height`。
+3. 若任一边超过 1920px，等比降采样并写入临时 PNG；记录缩放比例。
+4. 调用 `provider.initialize()`：首次触发模型加载并计入 `init_duration_ms`，后续调用为 0。
+5. `provider.recognize()` 返回 `TextItem` 列表，计入 `duration_ms`。
+6. 可选按 `min_confidence` 过滤。
+7. bbox 按缩放比例还原到原图坐标，计算四边形中心点 `center`。
+8. 删除临时降采样文件，组装标准结果返回。
+
+![OCR 请求时序图](diagrams/architecture-flow.drawio.svg)
+
+失败路径：文件不存在抛 `FileNotFoundError`；模型或推理异常向上抛；HTTP 层转换为 500；ADB 错误统一包装为 `RuntimeError`。
+
+## 4. 标准结果模型
+
+字段定义以 [ROADMAP §5](../ROADMAP.md#5-标准数据结构data-model) 为准，当前实现：
+
+```json
+{
+  "task_id": "task-5f2c1a9b7d31",
+  "device": null,
+  "image": {"width": 1536, "height": 1024, "path": "/abs/screenshot.png"},
+  "ocr": {
+    "engine": "paddleocr",
+    "init_duration_ms": 0.0,
+    "duration_ms": 11392.413,
+    "text_count": 130,
+    "items": [
+      {
+        "text": "怪物图鉴",
+        "confidence": 0.9995,
+        "bbox": [[36, 12], [306, 12], [306, 83], [36, 83]],
+        "center": [171, 48]
+      }
+    ]
+  },
+  "status": "success",
+  "created_at": "2026-12-11T10:00:00+08:00"
+}
+```
+
+约定：
+
+- 坐标为原图像素，原点左上、X 向右、Y 向下。
+- `bbox` 为四点四边形；`center` 为四点均值取整。
+- `confidence` 为 0–1 浮点；provider 缺失时可为 `null`。
+- 所有耗时统一毫秒；`init_duration_ms` 只在首次初始化时非零。
+- `device` 在纯图片识别时为 `null`，截图识别时为 `{"serial": "..."}`。
+- 该结构是对外契约，新增字段可向后兼容，重命名需同步 CLI/HTTP/MCP/测试。
+
+## 5. 并发与资源模型
+
+- 单进程、CPU 推理；模型由 `get_ocr_engine()` 全局单例持有。
+- Provider 初始化使用 double-checked locking，避免重复加载；推理本身当前**未加锁**，默认串行使用。
+- FastAPI 的同步路由运行在线程池中，并发请求可能同时进入推理；在引入任务队列（Milestone 3）前，不要假设高并发安全。
+- 降采样临时文件写系统临时目录，`finally` 中删除；截图写 `output/` 并保留。
+- 模型缓存由 PaddleX 管理（`~/.paddlex/official_models/`），项目 `models/` 仅存放可选的本地模型。
+
+## 6. 扩展点
+
+| 扩展点 | 方式 |
+|---|---|
+| 新 OCR 引擎 | 实现 `OCRProvider`（`name`/`initialized`/`initialize`/`recognize`），注入 `OCREngine(provider=...)` |
+| 新入口 | 只调用 `get_ocr_engine().predict()` 或 `adb_capture` 公开函数，并注册 console script |
+| 新设备能力 | 扩展 `adb_capture` / `emulator_manager`，保持 ADB 错误统一包装 |
+| 新结果字段 | 在 `OCREngine` 组装处添加，同步本文与 ROADMAP §5 |
+| 并发/队列 | Milestone 3 引入有界队列，ADB 采集与 OCR 推理解耦；是否多进程由基准测试决定 |
+
+## 7. 测试策略
+
+- 单元测试（`tests/unit/`）：在 Provider 与 `subprocess` 边界注入 fake，不加载模型、不依赖 adb，秒级完成。
+- 集成测试（`tests/integration/`）：真实模型 + `tests/fixtures/test.png`，由 `EMULENS_RUN_OCR=1` 显式开启，验证端到端 schema 与稳定文本。
+- 新功能遵循 TDD：先写失败测试，再实现最小代码，绿色后重构。
+
+## 8. 目录演进
+
+当前结构：
+
+```
+src/emulens/
+├── adb_capture.py
+├── emulator_manager.py
+├── image_processor.py
+├── cli.py
+├── ocr_server.py
+├── mcp_server.py
+└── ocr/
+    ├── engine.py
+    └── providers/
+        ├── base.py
+        └── paddleocr_provider.py
+tests/{unit,integration,fixtures}
+docs/
+scripts/setup.sh
+```
+
+按 ROADMAP 逐步演进，**只在对应里程碑需要时**增加 `core/`、`device/`、`vision/`、`scheduler/`、`api/`、`mcp/` 等子包，不提前拆分。拆分时保持本文的依赖方向不变。
+
+## 9. 里程碑映射
+
+| 里程碑 | 主要模块 |
+|---|---|
+| M0 Bootstrap | 包结构、pyproject、测试骨架 |
+| M1 OCR Core | `ocr/engine.py`、`ocr/providers/`、`image_processor`、标准结果 |
+| M2 ADB | `adb_capture`、`emulator_manager`、设备详情与多设备截图 |
+| M3 调度 | `scheduler/`、任务队列、并发控制、性能基准 |
+| M4 API | `api/` 拆分、批量与异步任务接口 |
+| M5 UI Vision | `vision/text_locator.py`、`region_detector.py` |
+| M6 MCP/SDK | `mcp/`、Python SDK、Agent 示例 |
+
+## 10. 目标架构（Milestone 3+）
+
+多设备与异步任务引入后的目标结构。ADB 采集与 OCR 推理解耦；初期使用单个 OCR worker 与有界队列，避免多个 PaddleOCR 实例同时占用内存；并发上限与是否引入多进程由基准测试决定。
+
+![EmuLens 目标架构图](diagrams/architecture-target.drawio.svg)
+
+## 11. 待决策
+
+- ROADMAP §12 规定 v0.1.0 不含 MCP/异步调度，但当前已实现 MCP 与基础 HTTP：发布时应标记为 preview 或延后纳入。
+- Provider 的选择方式（环境变量 vs 配置对象）尚未确定，当前固定 PaddleOCR。
+- 推理并发模型需在 Milestone 3 基准测试后决定（单 worker 串行 vs 多进程）。

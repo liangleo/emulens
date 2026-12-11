@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import os
+import tempfile
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from emulens.image_processor import load_image, resize_if_needed, save_image
+from emulens.ocr.providers.base import OCRProvider, TextItem
+from emulens.ocr.providers.paddleocr_provider import PaddleOCRProvider
+
+
+class OCREngine:
+    """Runs a pluggable OCR provider and returns the standardized EmuLens result."""
+
+    def __init__(self, provider: OCRProvider | None = None) -> None:
+        self._provider = provider if provider is not None else PaddleOCRProvider()
+
+    def predict(
+        self,
+        image: str | Path,
+        *,
+        task_id: str | None = None,
+        device: dict[str, Any] | None = None,
+        min_confidence: float | None = None,
+    ) -> dict[str, Any]:
+        image_path = Path(image).expanduser().resolve()
+        if not image_path.is_file():
+            raise FileNotFoundError(f"图片不存在：{image_path}")
+
+        original = load_image(image_path)
+        work_path, scale = self._prepare(original, image_path)
+
+        was_initialized = self._provider.initialized
+        init_started = time.perf_counter()
+        self._provider.initialize()
+        init_ms = 0.0 if was_initialized else (time.perf_counter() - init_started) * 1000
+
+        try:
+            started = time.perf_counter()
+            items = self._provider.recognize(work_path)
+            duration_ms = (time.perf_counter() - started) * 1000
+        finally:
+            if work_path != image_path:
+                work_path.unlink(missing_ok=True)
+
+        if min_confidence is not None:
+            items = [
+                item
+                for item in items
+                if item.confidence is None or item.confidence >= min_confidence
+            ]
+
+        height, width = original.shape[:2]
+        payload_items = [self._item_to_dict(item, scale) for item in items]
+
+        return {
+            "task_id": task_id or f"task-{uuid4().hex[:12]}",
+            "device": device,
+            "image": {"width": int(width), "height": int(height), "path": str(image_path)},
+            "ocr": {
+                "engine": self._provider.name,
+                "init_duration_ms": round(init_ms, 3),
+                "duration_ms": round(duration_ms, 3),
+                "text_count": len(payload_items),
+                "items": payload_items,
+            },
+            "status": "success",
+            "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        }
+
+    @staticmethod
+    def _prepare(image: Any, source: Path) -> tuple[Path, float]:
+        """Downscale oversized images; return the OCR path and its scale factor."""
+        resized = resize_if_needed(image)
+        if resized is image:
+            return source, 1.0
+
+        scale = resized.shape[1] / image.shape[1]
+        fd, tmp_name = tempfile.mkstemp(prefix="emulens-", suffix=".png")
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
+            save_image(resized, tmp_path)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+        return tmp_path, scale
+
+    @staticmethod
+    def _item_to_dict(item: TextItem, scale: float) -> dict[str, Any]:
+        bbox = item.bbox
+        center = None
+        if bbox:
+            bbox = [[round(point[0] / scale), round(point[1] / scale)] for point in bbox]
+            center = [
+                round(sum(point[0] for point in bbox) / len(bbox)),
+                round(sum(point[1] for point in bbox) / len(bbox)),
+            ]
+        return {"text": item.text, "confidence": item.confidence, "bbox": bbox, "center": center}
+
+
+# Shared lazy singleton for the HTTP service and MCP server.
+_engine: OCREngine | None = None
+_engine_lock = threading.Lock()
+
+
+def get_ocr_engine() -> OCREngine:
+    global _engine
+    if _engine is None:
+        with _engine_lock:
+            if _engine is None:
+                _engine = OCREngine()
+    return _engine

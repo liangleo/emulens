@@ -1,0 +1,43 @@
+[project]
+name = "emulens"
+version = "0.1.0"
+description = "Local PaddleOCR service and ADB utilities for Android emulator automation"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "paddlepaddle==3.2.0",
+    "paddleocr==3.8.0",
+    "opencv-python>=4.10,<5",
+    "numpy>=1.26,<3",
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.30,<1",
+    "python-multipart>=0.0.9",
+    "mcp>=1.0,<2",
+]
+
+[project.scripts]
+emulens-ocr = "emulens.cli:main"
+emulens-adb = "emulens.adb_capture:main"
+emulens-server = "emulens.ocr_server:main"
+emulens-mcp = "emulens.mcp_server:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/emulens"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: 使用真实 PaddleOCR 模型的慢速测试"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
