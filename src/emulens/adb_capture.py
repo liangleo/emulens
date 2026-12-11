@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import re
 import subprocess
+import time
 from pathlib import Path
+
+logger = logging.getLogger("emulens.adb")
 
 _GETPROP_RE = re.compile(r"^\[([^\]]+)\]: \[(.*)\]$")
 _UNSAFE_SERIAL_RE = re.compile(r"[^A-Za-z0-9._-]")
@@ -100,11 +104,16 @@ def capture_screenshots(
     results: list[dict[str, str]] = []
     for serial in serials:
         target = Path(output_dir) / f"{_safe_serial(serial)}.png"
+        start = time.perf_counter()
         try:
             path = capture_screenshot(serial, target, timeout=timeout)
         except Exception as exc:
+            elapsed = (time.perf_counter() - start) * 1000
+            logger.warning("截图失败 serial=%s 耗时=%.0fms：%s", serial, elapsed, exc)
             results.append({"serial": serial, "status": "error", "error": str(exc)})
         else:
+            elapsed = (time.perf_counter() - start) * 1000
+            logger.info("截图成功 serial=%s 耗时=%.0fms 路径=%s", serial, elapsed, path)
             results.append({"serial": serial, "status": "success", "path": str(path)})
     return results
 
@@ -116,7 +125,14 @@ def main() -> None:
     parser.add_argument("--all", action="store_true", help="截图所有在线设备到 output/captures/")
     parser.add_argument("--serial", help="ADB serial，例如 emulator-5554")
     parser.add_argument("--output", default="output/screenshot.png")
+    parser.add_argument("-v", "--verbose", action="store_true", help="输出截图任务日志")
     args = parser.parse_args()
+
+    if args.verbose:
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s %(levelname)s %(name)s %(message)s",
+        )
 
     if args.list:
         for device in list_devices():

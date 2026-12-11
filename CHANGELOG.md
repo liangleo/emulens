@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `EMULENS_OCR_PROVIDER` selects the OCR provider (currently `paddleocr`).
 - `EMULENS_MAX_IMAGE_SIZE` configures the downscaling limit; `0` disables downscaling.
 - `OCREngine` accepts explicit `provider` and `max_image_size` overrides for embedding and tests.
+- Batch screenshot tasks log per-device outcome and duration (`emulens-adb --all -v`).
 
 ## [1.0.0] - 2026-12-11
 
@@ -26,6 +27,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - CLI entry points: `emulens-ocr`, `emulens-adb`, `emulens-server`, `emulens-mcp`.
 - Documentation: architecture, API, MCP, configuration, roadmap, design and plan notes.
 - CI workflow running lint and unit tests on Ubuntu.
+- Release workflow (`.github/workflows/release.yml`) building and publishing a GitHub Release on `v*` tags.
 
 ### Changed
 

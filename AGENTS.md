@@ -11,6 +11,7 @@ uv run emulens-adb --list                          # 列出 ADB 设备
 uv run emulens-adb --info 127.0.0.1:5561       # 设备型号/分辨率/Android 版本
 uv run emulens-adb --serial emulator-5554 --output output/screenshot.png
 uv run emulens-adb --all                           # 截图所有在线设备到 output/captures/
+uv run emulens-adb --all -v                        # 同上，输出每台设备的截图日志（含耗时）
 uv run emulens-server                              # FastAPI 服务，127.0.0.1:8000
 uv run emulens-mcp                                 # MCP stdio 服务（.mcp.json 已注册）
 uv run python scripts/benchmark.py                 # 多设备批量 OCR 基准，写 output/benchmark.json
@@ -19,7 +20,7 @@ EMULENS_RUN_OCR=1 uv run pytest -m integration    # 仅真实模型 OCR 冒烟�
 uv run ruff check .                                # lint（ruff 为 dev 依赖）
 ```
 
-测试用 `uv run pytest`；CI 在 `.github/workflows/ci.yml`（ruff + pytest）。远程仓库为 `origin`（github.com/liangleo/emulens），默认分支 `main`。不要为改动补建脚手架，除非明确要求。
+测试用 `uv run pytest`；CI 在 `.github/workflows/ci.yml`（ruff + pytest），打 `v*` 标签触发 `.github/workflows/release.yml` 构建并发布 GitHub Release。远程仓库为 `origin`（github.com/liangleo/emulens），默认分支 `main`。不要为改动补建脚手架，除非明确要求。
 
 ## 代码地图
 
@@ -27,7 +28,7 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - `src/emulens/ocr/providers/` — `base.py` 定义 `OCRProvider` Protocol 与 `TextItem`；`paddleocr_provider.py` 负责 PaddleOCR 3.x 懒加载与结果归一化。
 - `src/emulens/ocr_server.py` — FastAPI：健康/设备/截图/OCR/批量/任务接口；统一错误结构；`main()` 供 `emulens-server` 入口。
 - `src/emulens/mcp_server.py` — MCP stdio 服务（FastMCP），工具：`list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`get_task_status`。
-- `src/emulens/adb_capture.py` — subprocess 调 `adb`；设备列表、设备信息解析、单/批量截图、PNG 魔数校验；`main()` 供 `emulens-adb` 入口。
+- `src/emulens/adb_capture.py` — subprocess 调 `adb`；设备列表、设备信息解析、单/批量截图、PNG 魔数校验；批量截图逐台记录成功/失败与耗时到 `emulens.adb` logger；`main()` 供 `emulens-adb` 入口。
 - `src/emulens/cli.py` — `emulens-ocr` 入口。
 - `src/emulens/emulator_manager.py` — 在线过滤、serial 校验、`info()` 与 `capture_many()` 组合。
 - `src/emulens/scheduler/` — `TaskScheduler`（有界队列、单 worker、状态/重试/统计）；`operations.py` 提供 `submit_ocr`、`submit_device_ocr`、`submit_batch`。
