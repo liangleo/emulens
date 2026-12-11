@@ -19,6 +19,27 @@
 
 手动运行：`uv run emulens-mcp`（stdio）。当前仅本机，无网络端口与鉴权。
 
+## 模型档位
+
+MCP 进程在启动时读取环境变量，模型在首次 OCR 时加载，因此**切换档位需要重启 MCP 服务**；工具调用本身没有模型参数。默认 medium，需要速度时在 `.mcp.json` 里给服务加 `env`：
+
+```json
+{
+  "mcpServers": {
+    "emulens": {
+      "command": "uv",
+      "args": ["run", "emulens-mcp"],
+      "env": {
+        "PADDLE_OCR_DET_MODEL_NAME": "PP-OCRv6_small_det",
+        "PADDLE_OCR_REC_MODEL_NAME": "PP-OCRv6_small_rec"
+      }
+    }
+  }
+}
+```
+
+也可以只在启动 harness 的 shell 里 `export` 同名变量。注意 `.mcp.json` 会提交到仓库，改它是全局行为；只想本机加速时用 shell 环境变量。
+
 ## 首次接入
 
 前置条件：

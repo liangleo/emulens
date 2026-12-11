@@ -73,6 +73,7 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - OCR Provider 由 `EMULENS_OCR_PROVIDER` 选择（默认 `paddleocr`，通过 `emulens.ocr.providers.create_provider` 注册表创建）。
 - 首次识别会触发模型下载/初始化，可能很慢；这是懒加载，不是 bug。
 - 模型目录仅在设置了 `PADDLE_OCR_DET_MODEL_DIR` / `PADDLE_OCR_REC_MODEL_DIR` 且目录完整时才传入，否则走 PaddleX 默认缓存（`~/.paddlex/official_models/`）。
+- 模型档位由 `PADDLE_OCR_DET_MODEL_NAME` / `PADDLE_OCR_REC_MODEL_NAME` 选择，默认 medium；small 约 2.7× 提速但有少量误读，tiny 会漏关键文本。
 - `adb` 必须在 `PATH` 中；单进程 CPU 推理是当前基线，不要假设并发安全（引擎单例有锁，但推理本身串行）。
 - 批量截图逐台执行并捕获异常，单台离线只影响该项结果；截图写入 `output/captures/`。
 - 服务上传图片会落到临时文件并在 `finally` 中删除；`/ocr/capture` 的截图保留在 `output/`。

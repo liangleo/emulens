@@ -39,6 +39,14 @@ class PaddleOCRProvider:
                 "use_textline_orientation": False,
             }
 
+            # Optional model variants, e.g. PP-OCRv6_small_det / PP-OCRv6_small_rec.
+            det_name = os.getenv("PADDLE_OCR_DET_MODEL_NAME")
+            rec_name = os.getenv("PADDLE_OCR_REC_MODEL_NAME")
+            if det_name:
+                kwargs["text_detection_model_name"] = det_name
+            if rec_name:
+                kwargs["text_recognition_model_name"] = rec_name
+
             # Optional project-local model directories. Only pass paths when configured.
             det_dir = os.getenv("PADDLE_OCR_DET_MODEL_DIR")
             rec_dir = os.getenv("PADDLE_OCR_REC_MODEL_DIR")

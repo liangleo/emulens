@@ -114,3 +114,13 @@ def test_create_provider_rejects_unknown_name() -> None:
 
     with pytest.raises(ValueError, match="paddleocr"):
         create_provider("nope")
+
+
+def test_initialize_passes_model_names_from_env(fake_model, monkeypatch) -> None:
+    monkeypatch.setenv("PADDLE_OCR_DET_MODEL_NAME", "PP-OCRv6_small_det")
+    monkeypatch.setenv("PADDLE_OCR_REC_MODEL_NAME", "PP-OCRv6_small_rec")
+
+    PaddleOCRProvider().initialize()
+
+    assert fake_model[0].kwargs["text_detection_model_name"] == "PP-OCRv6_small_det"
+    assert fake_model[0].kwargs["text_recognition_model_name"] == "PP-OCRv6_small_rec"

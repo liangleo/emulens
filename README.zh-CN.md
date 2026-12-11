@@ -32,7 +32,14 @@ uv sync
 
 也可以直接运行 `bash scripts/setup.sh` 一键完成。
 
-## 3. 模型目录
+## 3. 模型选择与目录
+
+默认模型是 `PP-OCRv6_medium_det` / `PP-OCRv6_medium_rec`。需要速度时可选 small 档位（实测 720×1280 游戏界面约 2.7× 提速；`tiny` 更快但样例中漏掉关键文本）：
+
+```bash
+export PADDLE_OCR_DET_MODEL_NAME=PP-OCRv6_small_det
+export PADDLE_OCR_REC_MODEL_NAME=PP-OCRv6_small_rec
+```
 
 默认模型缓存位置仍由 PaddleX 管理（通常在 `~/.paddlex/official_models/`）。
 本项目的 `models/` 用于项目级模型资产。可通过环境变量指定模型目录：

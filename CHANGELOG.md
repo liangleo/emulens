@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `PADDLE_OCR_DET_MODEL_NAME` / `PADDLE_OCR_REC_MODEL_NAME` select OCR model variants; `PP-OCRv6_small_*` measured ~2.7× faster than the default medium with a small accuracy cost.
+
 ## [1.1.0] - 2026-12-11
 
 ### Added

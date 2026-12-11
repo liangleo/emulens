@@ -25,7 +25,14 @@ uv sync
 
 If `.venv` already exists, `uv sync` is enough. You can also run `bash scripts/setup.sh`.
 
-## 3. Model directories
+## 3. Model selection and directories
+
+The default models are `PP-OCRv6_medium_det` / `PP-OCRv6_medium_rec`. To trade some accuracy for speed, select the small variants (measured ~2.7× faster on a 720×1280 game screen; `tiny` is faster still but missed key texts in our sample):
+
+```bash
+export PADDLE_OCR_DET_MODEL_NAME=PP-OCRv6_small_det
+export PADDLE_OCR_REC_MODEL_NAME=PP-OCRv6_small_rec
+```
 
 Model caching is managed by PaddleX (usually `~/.paddlex/official_models/`). The project-level `models/` directory is optional. Point to local model directories with:
 

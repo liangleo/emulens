@@ -6,14 +6,23 @@
 - `adb` 需在 `PATH` 中。
 - 首次 OCR 会下载/加载模型（约 1.2s 缓存加载，冷下载更久）。
 
-## 模型目录
+## 模型选择与目录
 
 | 环境变量 | 说明 |
 |---|---|
+| `PADDLE_OCR_DET_MODEL_NAME` | 检测模型名，如 `PP-OCRv6_small_det` |
+| `PADDLE_OCR_REC_MODEL_NAME` | 识别模型名，如 `PP-OCRv6_small_rec` |
 | `PADDLE_OCR_DET_MODEL_DIR` | 自定义检测模型目录（完整时才传入） |
 | `PADDLE_OCR_REC_MODEL_DIR` | 自定义识别模型目录 |
 
-未设置时使用 PaddleX 默认缓存 `~/.paddlex/official_models/`。项目 `models/` 仅存放可选本地模型，已被 gitignore（保留 `.gitkeep`）。
+默认加载 `PP-OCRv6_medium_det` / `PP-OCRv6_medium_rec`。需要速度时可选轻量档位（实测 720×1280 游戏界面约 2.7× 提速，代价是少量文字误读）：
+
+```bash
+export PADDLE_OCR_DET_MODEL_NAME=PP-OCRv6_small_det
+export PADDLE_OCR_REC_MODEL_NAME=PP-OCRv6_small_rec
+```
+
+`PP-OCRv6_tiny_*` 更快，但实测会漏掉部分关键文本；`PP-OCRv5_mobile_*` 比 v6_small 慢且精度更低，不推荐。未设置模型名/目录时使用 PaddleX 默认缓存 `~/.paddlex/official_models/`。项目 `models/` 仅存放可选本地模型，已被 gitignore（保留 `.gitkeep`）。
 
 ## OCR 行为
 
