@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -57,7 +58,12 @@ def test_hamming_counts_differing_bits() -> None:
     assert hamming(0b1010, 0b0011) == 2
 
 def _ref(
-    name: str, full: int = 0, band: int = 0, width: int = 720, height: int = 1280
+    name: str,
+    full: int = 0,
+    band: int = 0,
+    width: int = 720,
+    height: int = 1280,
+    sample: bytes = b"",
 ) -> ScreenReference:
     return ScreenReference(
         name=name,
@@ -67,6 +73,7 @@ def _ref(
         full_hash=full,
         band_hash=band,
         image_sha256="x",
+        sample=sample,
     )
 
 
@@ -217,3 +224,59 @@ def test_from_config_rejects_bad_thresholds(tmp_path: Path) -> None:
         ScreenCache.from_config({"match_distance": 65}, tmp_path)
     with pytest.raises(ValueError, match="band_distance"):
         ScreenCache.from_config({"band_distance": -1}, tmp_path)
+
+
+def test_load_references_skips_corrupt_png(tmp_path: Path) -> None:
+    _scene(tmp_path / "good.png")
+    (tmp_path / "bad.png").write_bytes(b"not a png")
+
+    refs = load_references(tmp_path)
+
+    assert [ref.name for ref in refs] == ["good"]
+
+
+def test_lookup_rejects_malformed_sidecar_items(tmp_path: Path) -> None:
+    cache, screens, live = _cache_setup(tmp_path)
+    payload = {
+        "schema_version": 1,
+        "image_sha256": hashlib.sha256((screens / "main.png").read_bytes()).hexdigest(),
+        "width": 720,
+        "height": 1280,
+        "items": [1],
+    }
+    (screens / "main.json").write_text(json.dumps(payload), encoding="utf-8")
+    calls: list[Path] = []
+
+    def fake_ocr(path: Path) -> list[dict]:
+        calls.append(Path(path))
+        return _items()
+
+    items, hit = cache.lookup(live, ocr_items=fake_ocr)
+
+    assert hit == "main"
+    assert items == _items()
+    assert len(calls) == 1
+
+
+def test_match_rejects_large_pixel_change() -> None:
+    ref = _ref("main", sample=bytes([255]) * (64 * 64))
+
+    assert find_match([ref], 0, 0, 720, 1280, sample=bytes([0]) * (64 * 64)) is None
+
+
+def test_match_accepts_similar_pixels() -> None:
+    sample = bytes([128]) * (64 * 64)
+    ref = _ref("main", sample=sample)
+
+    assert find_match([ref], 0, 0, 720, 1280, sample=sample) is ref
+
+
+def test_lookup_misses_when_popup_covers_main(tmp_path: Path) -> None:
+    cache, _, live = _cache_setup(tmp_path)
+    image = cv2.imread(str(live))
+    cv2.rectangle(image, (60, 260), (660, 900), (20, 20, 40), -1)
+    for y in range(320, 860, 90):
+        cv2.rectangle(image, (120, y), (600, y + 40), (200, 200, 200), -1)
+    cv2.imwrite(str(live), image)
+
+    assert cache.lookup(live, ocr_items=lambda path: _items()) == (None, None)

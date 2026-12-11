@@ -11,9 +11,14 @@ from pathlib import Path
 from typing import Any
 
 import cv2
+import numpy as np
 
 STATUS_BAR_RATIO = 0.04
 BAND_RANGE = (0.55, 1.0)
+SAMPLE_SIZE = 64
+MAD_DISTANCE = 20.0
+BLOCK_DIFF_THRESHOLD = 20
+BLOCK_DIFF_RATIO = 0.35
 
 
 @dataclass(frozen=True)
@@ -25,6 +30,7 @@ class ScreenReference:
     full_hash: int
     band_hash: int
     image_sha256: str
+    sample: bytes = b""
 
 
 def hamming(a: int, b: int) -> int:
@@ -54,10 +60,32 @@ def fingerprint(image: str | Path) -> tuple[int, int, int, int]:
     return (_dhash(gray), _dhash(gray, *BAND_RANGE), width, height)
 
 
+def sample_image(image: str | Path) -> bytes:
+    """Return a 64x64 grayscale sample used for the pixel-difference check."""
+    path = Path(image)
+    gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    if gray is None:
+        raise ValueError(f"无法读取截图：{path}")
+    return cv2.resize(gray, (SAMPLE_SIZE, SAMPLE_SIZE)).tobytes()
+
+
+def _pixel_metrics(live: bytes, reference: bytes) -> tuple[float, float]:
+    left = np.frombuffer(live, dtype=np.uint8).astype(np.int16)
+    right = np.frombuffer(reference, dtype=np.uint8).astype(np.int16)
+    diff = np.abs(left - right)
+    blocks = diff.reshape(16, 4, 16, 4).mean(axis=(1, 3))
+    return float(diff.mean()), float((blocks > BLOCK_DIFF_THRESHOLD).mean())
+
+
 def load_references(directory: Path) -> list[ScreenReference]:
     references = []
     for path in sorted(directory.glob("*.png")):
-        full_hash, band_hash, width, height = fingerprint(path)
+        try:
+            full_hash, band_hash, width, height = fingerprint(path)
+            sample = sample_image(path)
+            image_sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+        except (OSError, ValueError):
+            continue
         references.append(
             ScreenReference(
                 name=path.stem,
@@ -66,7 +94,8 @@ def load_references(directory: Path) -> list[ScreenReference]:
                 height=height,
                 full_hash=full_hash,
                 band_hash=band_hash,
-                image_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                image_sha256=image_sha256,
+                sample=sample,
             )
         )
     return references
@@ -81,6 +110,7 @@ def find_match(
     *,
     match_distance: int = 20,
     band_distance: int = 12,
+    sample: bytes | None = None,
 ) -> ScreenReference | None:
     candidates = []
     for reference in references:
@@ -89,10 +119,17 @@ def find_match(
         full_distance = hamming(reference.full_hash, full_hash)
         band_distance_value = hamming(reference.band_hash, band_hash)
         if (
-            full_distance <= match_distance
-            and band_distance_value <= band_distance
+            full_distance > match_distance
+            or band_distance_value > band_distance
         ):
-            candidates.append((full_distance, reference.name, reference))
+            continue
+        if sample is not None and reference.sample:
+            if len(sample) != len(reference.sample):
+                continue
+            mad, block_ratio = _pixel_metrics(sample, reference.sample)
+            if mad > MAD_DISTANCE or block_ratio > BLOCK_DIFF_RATIO:
+                continue
+        candidates.append((full_distance, reference.name, reference))
     if not candidates:
         return None
     return min(candidates, key=lambda item: (item[0], item[1]))[2]
@@ -119,6 +156,20 @@ def _filter_region(
         if x <= center_x < x + width and y <= center_y < y + height:
             kept.append(item)
     return kept
+
+
+def _valid_items(items: object) -> bool:
+    if not isinstance(items, list):
+        return False
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+            return False
+        center = item.get("center")
+        if center is not None and (
+            not isinstance(center, (list, tuple)) or len(center) != 2
+        ):
+            return False
+    return True
 
 
 class ScreenCache:
@@ -178,6 +229,7 @@ class ScreenCache:
             height,
             match_distance=self.match_distance,
             band_distance=self.band_distance,
+            sample=sample_image(image),
         )
         if reference is None:
             self.misses += 1
@@ -224,7 +276,7 @@ class ScreenCache:
         ):
             return None
         items = data.get("items")
-        return items if isinstance(items, list) else None
+        return items if _valid_items(items) else None
 
     @staticmethod
     def _save_items(reference: ScreenReference, items: list[dict]) -> None:
