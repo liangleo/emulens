@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from emulens.ocr import get_ocr_engine
+from emulens.vision.region import normalize_region
 
 
 def main() -> None:
@@ -15,13 +16,10 @@ def main() -> None:
 
     region = None
     if args.region:
-        parts = args.region.split(",")
-        if len(parts) != 4:
-            parser.error("--region 需要 x,y,w,h")
         try:
-            region = tuple(int(part) for part in parts)
-        except ValueError:
-            parser.error("--region 需要 4 个整数")
+            region = normalize_region(args.region)
+        except ValueError as exc:
+            parser.error(str(exc))
 
     image_path = Path(args.image).expanduser()
     if not image_path.is_file():

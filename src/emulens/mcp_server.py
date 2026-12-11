@@ -26,6 +26,7 @@ from emulens.flows.store import write_flow as save_flow
 from emulens.ocr import get_ocr_engine
 from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch
+from emulens.vision.region import normalize_region
 from emulens.vision.text_locator import find_text as locate_text
 
 mcp = FastMCP(
@@ -58,14 +59,6 @@ def _predict(
     return get_ocr_engine().predict(image, device=device, region=region)
 
 
-def _region(region: list[int] | None) -> tuple[int, int, int, int] | None:
-    if region is None:
-        return None
-    if len(region) != 4:
-        raise ValueError("region 需要 [x, y, w, h]")
-    return (region[0], region[1], region[2], region[3])
-
-
 def _find(
     path: str,
     keyword: str,
@@ -73,7 +66,7 @@ def _find(
     region: list[int] | None = None,
     **kwargs,
 ) -> list[dict]:
-    result = get_ocr_engine().predict(path, region=_region(region))
+    result = get_ocr_engine().predict(path, region=normalize_region(region))
     return locate_text(result["ocr"]["items"], keyword, **kwargs)
 
 
@@ -100,13 +93,13 @@ def capture_screen(serial: str) -> dict:
 def ocr_image(path: str, region: list[int] | None = None) -> dict:
     """识别本地图片中的文字，返回文本、置信度和坐标框；
     region=[x, y, w, h] 限定识别区域。"""
-    return _predict(path, region=_region(region))
+    return _predict(path, region=normalize_region(region))
 
 
 @mcp.tool()
 def ocr_device(serial: str, region: list[int] | None = None) -> dict:
     """截取指定设备屏幕并识别文字；region=[x, y, w, h] 限定识别区域。"""
-    parsed_region = _region(region)
+    parsed_region = normalize_region(region)
     target = Path("output") / f"{_safe_serial(serial)}.png"
     return _predict(
         capture_screenshot(serial, target),
@@ -118,7 +111,7 @@ def ocr_device(serial: str, region: list[int] | None = None) -> dict:
 @mcp.tool()
 def ocr_batch(serials: list[str], region: list[int] | None = None) -> dict:
     """提交多设备截图+识别任务，返回任务 ID 列表；region=[x, y, w, h] 限定识别区域。"""
-    parsed_region = _region(region)
+    parsed_region = normalize_region(region)
     return {
         "status": "queued",
         "task_ids": submit_batch(get_scheduler(), serials, region=parsed_region),
@@ -194,7 +187,7 @@ def tap_text(
         mode=mode,
         ignore_case=ignore_case,
         min_confidence=min_confidence,
-        region=_region(region),
+        region=normalize_region(region),
     )
 
 

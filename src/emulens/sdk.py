@@ -18,6 +18,7 @@ from emulens.flows import run_flow as run_flow_file
 from emulens.ocr import get_ocr_engine
 from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch as submit_batch_tasks
+from emulens.vision.region import normalize_region
 from emulens.vision.text_locator import find_text as locate_text
 
 
@@ -47,7 +48,7 @@ class EmuLens:
         return get_ocr_engine().predict(
             image,
             device=device,
-            region=tuple(region) if region else None,
+            region=normalize_region(region),
         )
 
     def ocr_device(
@@ -62,7 +63,7 @@ class EmuLens:
         return get_ocr_engine().predict(
             path,
             device={"serial": serial},
-            region=tuple(region) if region else None,
+            region=normalize_region(region),
         )
 
     def find_text(
@@ -135,7 +136,7 @@ class EmuLens:
             get_scheduler(),
             serials,
             output_dir=output_dir or self._output_dir / "captures",
-            region=tuple(region) if region else None,
+            region=normalize_region(region),
         )
 
     def task_status(self, task_id: str) -> dict[str, Any]:

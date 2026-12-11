@@ -29,6 +29,7 @@ from emulens.adb_input import (
 from emulens.ocr import get_ocr_engine
 from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch, submit_device_ocr, submit_ocr
+from emulens.vision.region import normalize_region
 from emulens.vision.text_locator import MODES, find_text
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -147,17 +148,13 @@ def _raise_for(exc: Exception) -> None:
     raise ApiError(500, "OCR_FAILED", message) from exc
 
 
-def _parse_region(region: str | None) -> tuple[int, int, int, int] | None:
-    if region is None:
-        return None
-    parts = region.split(",")
-    if len(parts) != 4:
-        raise ApiError(400, "INVALID_REQUEST", "region 需要 x,y,w,h")
+def _region_or_400(
+    value: str | list[int] | None,
+) -> tuple[int, int, int, int] | None:
     try:
-        values = tuple(int(part) for part in parts)
+        return normalize_region(value)
     except ValueError as exc:
-        raise ApiError(400, "INVALID_REQUEST", "region 需要 4 个整数") from exc
-    return values  # type: ignore[return-value]
+        raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
 
 @app.get("/health")
@@ -285,7 +282,7 @@ async def ocr_upload(
     file: UploadFile = File(...),
     region: str | None = Query(None, description="识别区域 x,y,w,h"),
 ):
-    parsed_region = _parse_region(region)
+    parsed_region = _region_or_400(region)
     suffix = Path(file.filename or "upload.png").suffix or ".png"
     content = await file.read(MAX_UPLOAD_BYTES + 1)
     if not content:
@@ -309,7 +306,7 @@ def ocr_capture(
     serial: str = Query(..., description="ADB serial，例如 emulator-5554"),
     region: str | None = Query(None, description="识别区域 x,y,w,h"),
 ):
-    parsed_region = _parse_region(region)
+    parsed_region = _region_or_400(region)
     target = Path("output") / f"{_safe_serial(serial)}_capture.png"
     try:
         image_path = capture_screenshot(serial, target)
