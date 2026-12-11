@@ -4,9 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
 ### Added
 
-- `PADDLE_OCR_DET_MODEL_NAME` / `PADDLE_OCR_REC_MODEL_NAME` select OCR model variants; `PP-OCRv6_small_*` measured ~2.7× faster than the default medium with a small accuracy cost.
+- `PADDLE_OCR_DET_MODEL_NAME` / `PADDLE_OCR_REC_MODEL_NAME` select OCR model variants; `PP-OCRv6_small_*` measured ~3× faster on full-screen OCR (13.6s vs 40.4s for 6 devices) with a small accuracy cost. Medium remains the default.
 
 ## [1.1.0] - 2026-12-11
 
@@ -74,7 +76,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - MCP list results are wrapped in objects (`{devices: [...]}`, `{coordinates: [...]}`) so clients receive valid JSON text.
 - Import-time name shadowing in the MCP server that broke `list_devices`.
 
-[Unreleased]: https://github.com/liangleo/emulens/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/liangleo/emulens/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/liangleo/emulens/releases/tag/v1.2.0
 [1.1.0]: https://github.com/liangleo/emulens/releases/tag/v1.1.0
 [1.0.1]: https://github.com/liangleo/emulens/releases/tag/v1.0.1
 [1.0.0]: https://github.com/liangleo/emulens/releases/tag/v1.0.0

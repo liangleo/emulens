@@ -1,6 +1,6 @@
 [project]
 name = "emulens"
-version = "1.1.0"
+version = "1.2.0"
 description = "Local PaddleOCR service and ADB utilities for Android emulator automation"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
