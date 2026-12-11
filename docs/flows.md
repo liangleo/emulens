@@ -53,6 +53,42 @@ steps:
 - `tap_text` 使用 OCR 返回的设备像素坐标，不做缩放。
 - 流程默认按竖屏编写；横屏设备需要用横屏坐标重新编写或调整 `resolution`。
 
+## 界面缓存
+
+游戏界面高度相似时，可以让流程复用参考截图的 OCR 结果，跳过每轮实时 OCR。
+
+目录：
+
+```text
+flows/starwars/
+  screens/
+    main.png          # 参考截图，每个界面一张
+    main.json         # 首次命中时自动生成，缓存该图的 OCR 结果
+  task-panel-smoke.yaml
+```
+
+流程顶部可选配置（缺省关闭）：
+
+```yaml
+screens:
+  dir: screens          # 相对当前流程文件；目录不存在则不启用
+  match_distance: 20    # 整屏 dHash 阈值（64 位，越小越严）
+  band_distance: 12     # 底部区域 dHash 阈值
+```
+
+规则：
+
+- 整屏 dHash（裁掉顶部 4% 状态栏）与底部 45% dHash 都达标才命中，避免相似面板误判。
+- 只匹配与当前截图同尺寸的参考图；其它分辨率忽略。
+- 首次命中参考图时才 OCR 它，并把结果写入同名 `.json`；之后直接复用。
+- 命中后如果步骤带 `region`，只保留中心落在区域内的条目。
+- 未命中回落实时 OCR；参考图损坏或侧车失效会自动重算。
+- `tap.when_text` 与 `repeat.while_text` 始终实时 OCR，避免用缓存判断弹窗等状态。
+- 单个步骤可用 `cache: false` 强制实时 OCR。
+- 报告步骤里出现 `cache_hit: "<界面名>"`，流程报告顶层有 `screen_cache: {hits, misses, references}`。
+
+参考图来源：从 `output/flows/` 的结束/失败截图或手动截图复制到 `screens/`，每个界面一张；界面改版后替换 PNG 即可。
+
 ## 给非开发同学的建议
 
 - 只用 `wait_text` / `tap_text` 推进流程，不要用固定 `sleep` 猜界面。

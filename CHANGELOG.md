@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Flow screen cache: `screens` config matches reference screenshots with dual dHash and reuses their cached OCR results.
+
 ## [1.2.0] - 2026-12-11
 
 ### Added
