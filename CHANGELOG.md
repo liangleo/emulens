@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - MCP `read_screenshot` returns the PNG itself as MCP image content (paths limited to `output/` and `flows/`), so agents can inspect the screen instead of only OCR text.
 - MCP `find_image` / `tap_image` locate and click icon-only UI elements with grayscale template matching (`threshold` default 0.8, templates restricted to `flows/`).
 - MCP `crop_screenshot` crops a template out of an existing screenshot into `flows/<project>/templates/`, completing the capture → inspect → crop → match loop.
+- Flow actions `wait_image` and `tap_image` poll screenshots with template matching, so icon-only UI no longer needs hardcoded coordinates; templates resolve relative to the flow file.
 - MCP `flow_guide` returns a self-contained flow YAML reference (fields, all actions, parameters, example) so agents without repository access can author flows; the server `instructions` point to it.
 
 ## [1.2.0] - 2026-12-11

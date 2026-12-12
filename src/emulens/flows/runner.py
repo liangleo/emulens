@@ -16,6 +16,7 @@ from emulens.adb_input import clear_text, keyevent, launch_app, swipe, tap, type
 from emulens.config import output_dir as default_output_dir
 from emulens.flows.screen_cache import ScreenCache
 from emulens.ocr import get_ocr_engine
+from emulens.vision.template import match_template, validate_threshold
 from emulens.vision.text_locator import MODES, find_text, item_center
 
 ACTIONS = frozenset(
@@ -34,6 +35,8 @@ ACTIONS = frozenset(
         "repeat",
         "launch_app",
         "clear_text",
+        "wait_image",
+        "tap_image",
     }
 )
 _VAR_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -279,6 +282,11 @@ def _scale_point(ctx: dict[str, Any], x: int, y: int) -> tuple[int, int]:
     return int(x * scale_x), int(y * scale_y)
 
 
+def _latest_capture(ctx: dict[str, Any]) -> Path:
+    path = ctx["output"] / f".{ctx['safe_serial']}-latest.png"
+    return capture_screenshot(ctx["serial"], path)
+
+
 def _ocr_items(
     step: dict[str, Any], ctx: dict[str, Any], *, use_cache: bool = True
 ) -> tuple[list[dict[str, Any]], str | None]:
@@ -288,8 +296,7 @@ def _ocr_items(
             raise FlowError("region 需要 [x, y, w, h]")
         region = tuple(region)
 
-    path = ctx["output"] / f".{ctx['safe_serial']}-latest.png"
-    image = capture_screenshot(ctx["serial"], path)
+    image = _latest_capture(ctx)
 
     cache = ctx.get("screen_cache")
     if use_cache and cache is not None and step.get("cache", True) is not False:
@@ -438,6 +445,58 @@ def _handle_clear_text(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, A
     return {"count": count}
 
 
+def _template_file(step: dict[str, Any], ctx: dict[str, Any]) -> Path:
+    value = str(_require(step, "template"))
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = ctx["base_dir"] / path
+    template = path.resolve()
+    if not template.is_file():
+        raise FlowError(f"模板不存在：{template}")
+    if template.suffix.lower() != ".png":
+        raise FlowError(f"模板必须是 PNG：{template}")
+    return template
+
+
+def _poll_image(
+    step: dict[str, Any], ctx: dict[str, Any], *, tap_it: bool
+) -> dict[str, Any]:
+    template = _template_file(step, ctx)
+    threshold = float(step.get("threshold", 0.8))
+    validate_threshold(threshold)
+    timeout = float(step.get("timeout", ctx["timeout"]))
+    interval = float(step.get("interval", ctx["interval"]))
+    deadline = time.monotonic() + timeout
+
+    while True:
+        screenshot = _latest_capture(ctx)
+        match = match_template(screenshot, template, threshold)
+        if match is not None:
+            detail = {
+                "template": str(template),
+                "confidence": match["confidence"],
+                "bbox": match["bbox"],
+                "center": match["center"],
+                "screenshot": str(screenshot),
+            }
+            if tap_it:
+                x, y = match["center"]
+                tap(ctx["serial"], x, y)
+                detail.update(x=x, y=y)
+            return detail
+        if time.monotonic() >= deadline:
+            raise FlowError(f"等待图片超时：{template}")
+        time.sleep(interval)
+
+
+def _handle_wait_image(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+    return _poll_image(step, ctx, tap_it=False)
+
+
+def _handle_tap_image(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+    return _poll_image(step, ctx, tap_it=True)
+
+
 def _handle_repeat(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
     times = int(_require(step, "times"))
     if times < 1:
@@ -500,4 +559,6 @@ _HANDLERS = {
     "repeat": _handle_repeat,
     "launch_app": _handle_launch_app,
     "clear_text": _handle_clear_text,
+    "wait_image": _handle_wait_image,
+    "tap_image": _handle_tap_image,
 }

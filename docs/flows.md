@@ -44,6 +44,8 @@ steps:
 | `clear_text` | `count?` | 光标移到末尾并退格 `count` 次（默认 32） |
 | `flow` | `path, variables?` | 执行子流程（相对路径按当前流程文件所在目录解析） |
 | `repeat` | `times, steps, interval?` | 重复执行一组步骤 `times` 次，每次间隔 `interval` 秒 |
+| `wait_image` | `template, threshold?, timeout?, interval?` | 轮询截图做模板匹配，直到图标出现；`template` 相对流程文件目录解析 |
+| `tap_image` | 同上 | 等到出现后点击匹配中心 |
 
 `mode` 与 `/vision/find` 一致：`contains`（默认）、`exact`、`fuzzy`（相似度 ≥ 0.6）。`region` 为 `[x, y, w, h]`，坐标相对原图。
 
@@ -52,6 +54,24 @@ steps:
 - 流程中的 `tap` / `swipe` 坐标按 `resolution`（默认 `720x1280`）编写；运行时读取设备实际分辨率（`wm size`，优先 Override size）并按比例缩放。
 - `tap_text` 使用 OCR 返回的设备像素坐标，不做缩放。
 - 流程默认按竖屏编写；横屏设备需要用横屏坐标重新编写或调整 `resolution`。
+
+### 图标模板
+
+无文字图标（关闭按钮、宝箱、功能入口）用 `wait_image` / `tap_image` 按画面定位，不要写死坐标。
+
+- 模板放流程同目录 `templates/` 下，PNG；与设备截图分辨率绑定，不随 `resolution` 缩放。
+- 裁剪：MCP `crop_screenshot(截图路径, [x, y, w, h], "<项目>", "<名称>")` 从 `output/` 或 `flows/` 的整屏截图裁出。
+- `template` 相对当前流程文件目录解析，也可写绝对路径；`threshold` 默认 `0.8`，`timeout` / `interval` 默认继承流程 `defaults`。
+- 图标加 `optional: true` 时，超时只把该步标记为 skipped。
+
+```yaml
+steps:
+  - action: wait_image
+    template: templates/close-x.png
+    timeout: 5
+  - action: tap_image
+    template: templates/close-x.png
+```
 
 ## 界面缓存
 

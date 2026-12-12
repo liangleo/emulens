@@ -48,6 +48,8 @@ mcp = FastMCP(
         "滚动、输入文本、按键分别用 swipe、type_text、keyevent。\n"
         "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
         "run_flow 执行并返回每步报告；编写或修改流程前先调用 flow_guide 获取全部动作与参数。"
+        "流程里图标类元素用 wait_image/tap_image，"
+        "模板放流程同目录 templates/（用 crop_screenshot 裁）。"
         "流程跑通后如发现某界面会被反复使用，先建议用户添加参考截图；确认后优先用 "
         "promote_screen_reference(报告里的截图路径, 项目, 名称) 复制，"
         "界面已不在设备上且无留存截图时"
@@ -330,7 +332,7 @@ EmuLens 流程 YAML 速查（完整说明见仓库 docs/flows.md）。
 
 变量：字符串值中的 {name} 会被替换；内置 {serial}；run_flow 的 variables 参数覆盖同名变量。
 
-动作（14 个；wait_text/wait_gone/assert_text/tap_text 支持 region、mode、cache 等识别参数）：
+动作（16 个；wait_text/wait_gone/assert_text/tap_text 支持 region、mode、cache 等识别参数）：
 - wait_text：{keyword, timeout?, interval?, mode?, ignore_case?, min_confidence?, region?, cache?} \
 轮询 OCR 直到文本出现
 - wait_gone：参数同 wait_text，轮询直到文本消失
@@ -347,6 +349,9 @@ when_text 仅当该文本存在时执行，否则该步 skipped
 - sleep：{seconds} 固定等待
 - flow：{path, variables?} 嵌套执行子流程，相对路径基于当前流程文件所在目录
 - repeat：{times, steps, interval?, while_text?} 重复子步骤；while_text 存在时才执行该轮
+- wait_image：{template, threshold?, timeout?, interval?} 轮询截图做模板匹配，直到图标出现；\
+template 相对当前流程文件目录解析，建议放同目录 templates/ 下
+- tap_image：参数同 wait_image，出现后点击匹配中心；未出现则超时报错
 
 通用可选字段：
 - region：[x, y, w, h] 只识别该屏幕区域；固定 HUD/按钮用它显著提速并减少误匹配
@@ -366,6 +371,11 @@ steps:
     region: [0, 700, 720, 300]
   - action: tap_text
     keyword: 进入游戏
+  - action: wait_image
+    template: templates/close-x.png
+    timeout: 5
+  - action: tap_image
+    template: templates/close-x.png
   - action: repeat
     times: 3
     steps:
@@ -385,6 +395,12 @@ steps:
 - 值不值得加：同一画面被多个步骤/多次运行命中（全屏或大区域识别）才加；
   只出现一次、转场帧、随机弹窗不要加
 - 加完连跑两次，热跑看报告 screen_cache.hits/misses 与耗时；miss 多再调 match_distance/band_distance
+
+图标模板（无文字 UI）：
+- 流程同目录建 templates/，用 crop_screenshot(截图路径, [x, y, w, h], "<项目>", "<名称>")
+  从截图裁出；模板与设备截图分辨率绑定
+- wait_image/tap_image 的 template 相对当前流程文件目录解析；threshold 默认 0.8，
+  轮询超时用 timeout/interval（默认继承 defaults）
 
 写入用 write_flow（会校验），执行用 run_flow(path, serial, variables?)；path 相对 flows/ 库解析。"""
 

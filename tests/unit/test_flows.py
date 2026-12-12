@@ -779,3 +779,146 @@ def test_run_flow_default_output_honors_env(stubs, monkeypatch, tmp_path) -> Non
     report = run_flow(flow, serial="s")
 
     assert Path(report["report_path"]).parent == tmp_path / "out" / "flows"
+
+
+def _noise_image(path, width=200, height=120, seed=0):
+    image = np.random.default_rng(seed).integers(0, 256, (height, width, 3), np.uint8)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(path), image)
+    return image
+
+
+def _capture_from(monkeypatch, source) -> None:
+    def fake_capture(serial, output, timeout=30):
+        target = Path(output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(Path(source).read_bytes())
+        return target
+
+    monkeypatch.setattr(runner_module, "capture_screenshot", fake_capture)
+
+
+def test_wait_image_matches_template(monkeypatch, stubs, tmp_path: Path) -> None:
+    image = _noise_image(tmp_path / "screen.png")
+    template = tmp_path / "templates" / "icon.png"
+    template.parent.mkdir()
+    cv2.imwrite(str(template), image[30:70, 50:110])
+    _capture_from(monkeypatch, tmp_path / "screen.png")
+    flow = {
+        "name": "image",
+        "steps": [{"action": "wait_image", "template": str(template), "timeout": 1}],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    detail = report["steps"][0]["detail"]
+    assert detail["bbox"] == [50, 30, 60, 40]
+    assert detail["center"] == [80, 50]
+    assert detail["confidence"] == 1.0
+
+
+def test_tap_image_taps_match_center(monkeypatch, stubs, tmp_path: Path) -> None:
+    image = _noise_image(tmp_path / "screen.png")
+    template = tmp_path / "icon.png"
+    cv2.imwrite(str(template), image[10:30, 40:80])
+    _capture_from(monkeypatch, tmp_path / "screen.png")
+    flow = {
+        "name": "tapimage",
+        "steps": [{"action": "tap_image", "template": str(template)}],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["status"] == "success"
+    assert stubs["tapped"] == [("s", 60, 20)]
+
+
+def test_wait_image_times_out(monkeypatch, stubs, tmp_path: Path) -> None:
+    _noise_image(tmp_path / "screen.png")
+    _noise_image(tmp_path / "other.png", width=40, height=40, seed=7)
+    flow = {
+        "name": "timeout",
+        "steps": [
+            {
+                "action": "wait_image",
+                "template": str(tmp_path / "other.png"),
+                "threshold": 0.99,
+                "timeout": 0,
+                "interval": 0,
+            }
+        ],
+    }
+    _capture_from(monkeypatch, tmp_path / "screen.png")
+
+    with pytest.raises(FlowError, match="等待图片超时"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_wait_image_requires_existing_template(stubs, tmp_path: Path) -> None:
+    flow = {
+        "name": "missing",
+        "steps": [{"action": "wait_image", "template": str(tmp_path / "nope.png")}],
+    }
+
+    with pytest.raises(FlowError, match="模板不存在"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_wait_image_rejects_bad_threshold(monkeypatch, stubs, tmp_path: Path) -> None:
+    image = _noise_image(tmp_path / "screen.png")
+    template = tmp_path / "icon.png"
+    cv2.imwrite(str(template), image[10:30, 40:80])
+    flow = {
+        "name": "badthreshold",
+        "steps": [
+            {"action": "wait_image", "template": str(template), "threshold": 0}
+        ],
+    }
+
+    with pytest.raises(FlowError, match="阈值"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+    assert all("-fail-" in path for path in stubs["captured"])
+
+
+def test_wait_image_resolves_template_relative_to_flow_file(
+    monkeypatch, stubs, tmp_path: Path
+) -> None:
+    image = _noise_image(tmp_path / "screen.png")
+    flow_dir = tmp_path / "project"
+    template = flow_dir / "templates" / "icon.png"
+    template.parent.mkdir(parents=True)
+    cv2.imwrite(str(template), image[10:30, 40:80])
+    flow_path = flow_dir / "demo.yaml"
+    flow_path.write_text(
+        "name: relative\nsteps:\n  - action: wait_image\n    template: templates/icon.png\n",
+        encoding="utf-8",
+    )
+    _capture_from(monkeypatch, tmp_path / "screen.png")
+
+    report = run_flow(flow_path, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["status"] == "success"
+    assert report["steps"][0]["detail"]["center"] == [60, 20]
+
+
+def test_wait_image_optional_skips_on_timeout(monkeypatch, stubs, tmp_path: Path) -> None:
+    _noise_image(tmp_path / "screen.png")
+    _noise_image(tmp_path / "other.png", width=40, height=40, seed=7)
+    flow = {
+        "name": "optional",
+        "steps": [
+            {
+                "action": "wait_image",
+                "template": str(tmp_path / "other.png"),
+                "threshold": 0.99,
+                "timeout": 0,
+                "optional": True,
+            }
+        ],
+    }
+    _capture_from(monkeypatch, tmp_path / "screen.png")
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["steps"][0]["status"] == "skipped"
