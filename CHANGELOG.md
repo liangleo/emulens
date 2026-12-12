@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-12
+
+### Added
+
+- MCP `find_image` / `tap_image` locate and click icon-only UI elements with grayscale template matching (`threshold` default 0.8, templates restricted to `flows/`).
+- MCP `crop_screenshot` crops a template out of an existing screenshot into `flows/<project>/templates/`, completing the capture → inspect → crop → match loop.
+- Flow actions `wait_image` and `tap_image` poll screenshots with template matching, so icon-only UI no longer needs hardcoded coordinates; templates resolve relative to the flow file.
+
 ## [1.3.0] - 2026-12-12
 
 ### Added
@@ -15,9 +23,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - MCP `capture_screen` accepts an optional `path` inside `flows/` (`.png` only), so agents can save flow reference screenshots after user confirmation.
 - MCP `promote_screen_reference` copies a candidate screenshot from `output/` into `flows/<project>/screens/<name>.png` (copy only; no YAML or sidecar changes).
 - MCP `read_screenshot` returns the PNG itself as MCP image content (paths limited to `output/` and `flows/`), so agents can inspect the screen instead of only OCR text.
-- MCP `find_image` / `tap_image` locate and click icon-only UI elements with grayscale template matching (`threshold` default 0.8, templates restricted to `flows/`).
-- MCP `crop_screenshot` crops a template out of an existing screenshot into `flows/<project>/templates/`, completing the capture → inspect → crop → match loop.
-- Flow actions `wait_image` and `tap_image` poll screenshots with template matching, so icon-only UI no longer needs hardcoded coordinates; templates resolve relative to the flow file.
 - MCP `flow_guide` returns a self-contained flow YAML reference (fields, all actions, parameters, example) so agents without repository access can author flows; the server `instructions` point to it.
 
 ## [1.2.0] - 2026-12-11
@@ -92,7 +97,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - MCP list results are wrapped in objects (`{devices: [...]}`, `{coordinates: [...]}`) so clients receive valid JSON text.
 - Import-time name shadowing in the MCP server that broke `list_devices`.
 
-[Unreleased]: https://github.com/liangleo/emulens/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/liangleo/emulens/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/liangleo/emulens/releases/tag/v1.4.0
 [1.3.0]: https://github.com/liangleo/emulens/releases/tag/v1.3.0
 [1.2.0]: https://github.com/liangleo/emulens/releases/tag/v1.2.0
 [1.1.0]: https://github.com/liangleo/emulens/releases/tag/v1.1.0
