@@ -170,7 +170,7 @@ print(client.ocr_image("tests/fixtures/test.png")["ocr"]["text_count"])
 print(client.find_text_coordinates("tests/fixtures/test.png", "怪物图鉴"))
 ```
 
-`ocr_image`、`find_text`、`find_text_coordinates` 支持 `region=[x, y, w, h]`，只识别指定区域。
+`ocr_image`、`find_text`、`find_text_coordinates` 支持 `region=[x, y, w, h]`，只识别指定区域。`EmuLens.run_flow` 的路径按当前工作目录解析（与 `emulens-flow` CLI 一致）；MCP `run_flow` 则以 `EMULENS_FLOWS_DIR` 为基准。
 
 更多示例见 `examples/`。
 

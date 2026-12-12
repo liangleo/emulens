@@ -405,3 +405,34 @@ def test_ocr_device_honors_output_env(monkeypatch, tmp_path) -> None:
     server_module.ocr_device("emulator-5554")
 
     assert seen["target"] == tmp_path / "out" / "emulator-5554.png"
+
+
+def test_run_flow_resolves_relative_path_against_flows_dir(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    flows = tmp_path / "flows"
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+    captured: dict = {}
+
+    def fake_run(path, **kwargs):
+        captured.update(path=Path(path), **kwargs)
+        return {"status": "success"}
+
+    monkeypatch.setattr(server_module, "run_flow_file", fake_run)
+
+    server_module.run_flow("starwars/demo.yaml", "emulator-5554")
+
+    assert captured["path"] == flows / "starwars" / "demo.yaml"
+    assert captured["serial"] == "emulator-5554"
+
+
+def test_run_flow_rejects_paths_outside_flows(monkeypatch, tmp_path) -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+    from emulens.flows.runner import FlowError
+
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(tmp_path / "flows"))
+
+    with pytest.raises(FlowError, match="flows 目录内"):
+        server_module.run_flow("../evil.yaml", "s")

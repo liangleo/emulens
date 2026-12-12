@@ -161,7 +161,7 @@ print(client.ocr_image("tests/fixtures/test.png")["ocr"]["text_count"])
 print(client.find_text_coordinates("tests/fixtures/test.png", "怪物图鉴"))
 ```
 
-`ocr_image`, `find_text` and `find_text_coordinates` accept `region=[x, y, w, h]` to limit OCR to part of the image.
+`ocr_image`, `find_text` and `find_text_coordinates` accept `region=[x, y, w, h]` to limit OCR to part of the image. Flow paths in `EmuLens.run_flow` resolve against the current working directory, like the `emulens-flow` CLI; MCP `run_flow` resolves against `EMULENS_FLOWS_DIR` instead.
 
 More examples in `examples/`.
 

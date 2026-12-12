@@ -14,7 +14,7 @@ def flows_dir() -> Path:
     return Path(os.environ.get("EMULENS_FLOWS_DIR", "flows")).expanduser().resolve()
 
 
-def _resolve(path: str | Path) -> Path:
+def resolve_flow_path(path: str | Path) -> Path:
     root = flows_dir()
     candidate = Path(path)
     if not candidate.is_absolute():
@@ -37,7 +37,7 @@ def list_flows() -> list[str]:
 
 
 def read_flow(path: str | Path) -> str:
-    target = _resolve(path)
+    target = resolve_flow_path(path)
     try:
         return target.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
@@ -53,7 +53,7 @@ def write_flow(path: str | Path, content: str) -> dict[str, object]:
         raise FlowError(f"流程 YAML 解析失败：{exc}") from exc
     _validate(data)
 
-    target = _resolve(path)
+    target = resolve_flow_path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     return {

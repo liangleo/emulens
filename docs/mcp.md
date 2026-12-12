@@ -83,7 +83,7 @@ Agent 首次握手时还会收到服务内置的 `instructions`（同一份要�
 | `keyevent` | `serial, key` | `{serial, key, status}`（`back`/`home`/`enter`/`menu`/`tab` 或 keycode） |
 | `clear_text` | `serial, count?` | `{serial, count, status}`（光标移到末尾后删除 count 个字符） |
 | `launch_app` | `serial, package` | `{serial, package, component, status}` |
-| `run_flow` | `path, serial, variables?` | 流程报告（步骤状态、耗时、`report_path`） |
+| `run_flow` | `path, serial, variables?` | 流程报告（步骤状态、耗时、`report_path`）；`path` 相对 `flows/` 解析 |
 | `list_flows` | — | `{flows:[...]}`（`flows/` 下的 YAML） |
 | `read_flow` | `path` | `{path, content}` |
 | `write_flow` | `path, content` | 写入前校验；返回 `{path, name, steps}` |

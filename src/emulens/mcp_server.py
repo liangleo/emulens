@@ -21,7 +21,7 @@ from emulens.adb_input import tap_text as adb_tap_text
 from emulens.adb_input import type_text as adb_type_text
 from emulens.config import output_dir
 from emulens.flows import run_flow as run_flow_file
-from emulens.flows.store import flows_dir
+from emulens.flows.store import flows_dir, resolve_flow_path
 from emulens.flows.store import list_flows as list_flow_files
 from emulens.flows.store import read_flow as read_flow_text
 from emulens.flows.store import write_flow as save_flow
@@ -311,7 +311,7 @@ steps:
   路径必须在 flows/ 内且以 .png 结尾
 - 首次命中会 OCR 参考图并生成同名 .json 侧车；替换 PNG 后自动重算；弹窗/过渡界面不要添加
 
-写入用 write_flow（会校验），执行用 run_flow(path, serial, variables?)。"""
+写入用 write_flow（会校验），执行用 run_flow(path, serial, variables?)；path 相对 flows/ 库解析。"""
 
 
 @mcp.tool()
@@ -342,8 +342,9 @@ def flow_guide() -> str:
 
 @mcp.tool()
 def run_flow(path: str, serial: str, variables: dict[str, str] | None = None) -> dict:
-    """执行声明式 YAML 流程文件，返回每步状态、耗时与报告路径。"""
-    return run_flow_file(path, serial=serial, variables=variables)
+    """执行声明式 YAML 流程文件，返回每步状态、耗时与报告路径。
+    path 相对 flows 库（EMULENS_FLOWS_DIR）解析，也接受 flows/ 内的绝对路径。"""
+    return run_flow_file(resolve_flow_path(path), serial=serial, variables=variables)
 
 
 @mcp.tool()

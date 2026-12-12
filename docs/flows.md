@@ -107,6 +107,8 @@ uv run emulens-flow flows/example/example-suite.yaml --serial <serial> --var nam
 
 退出码：成功 `0`，流程失败 `1`。报告路径会打印在最后一行。
 
+路径基准：CLI 按文件系统解析（相对当前工作目录），不受 `EMULENS_FLOWS_DIR` 影响；SDK `EmuLens.run_flow(path)` 与 CLI 相同；MCP `run_flow` 的 `path` 以流程库（`EMULENS_FLOWS_DIR`）为基准，且不能指向库外。
+
 反复跑流程时，每个 `emulens-flow` 进程都会重新加载一份 PaddleOCR。可以先启动 `uv run emulens-server`，再用 `EMULENS_OCR_PROVIDER=remote` 运行流程，复用服务进程里的同一份模型（详见 [configuration.md](configuration.md#共享模型remote-provider)）。
 
 ## MCP
@@ -117,9 +119,9 @@ uv run emulens-flow flows/example/example-suite.yaml --serial <serial> --var nam
 | `read_flow` | `path` | 读取流程原文 |
 | `write_flow` | `path, content` | 创建/覆盖，写入前校验语法与动作 |
 | `flow_guide` | — | 返回本文的精简速查；只有 MCP 连接、读不到仓库文档时先调用 |
-| `run_flow` | `path, serial, variables?` | 执行流程，返回步骤报告 |
+| `run_flow` | `path, serial, variables?` | 执行流程，返回步骤报告；`path` 相对 `flows/` 解析 |
 
-Agent 可以据此「新建流程 → 校验 → 执行」；`write_flow` 只允许写入 `flows/` 目录（防误写其他文件）。无源码环境下 agent 读不到本文件，编写流程前应先调 `flow_guide`（MCP 启动的 `instructions` 里也会提示）。
+Agent 可以据此「新建流程 → 校验 → 执行」；`write_flow` 只允许写入 `flows/` 目录（防误写其他文件）。注意 MCP 的 `path` 基准与其他入口不同：相对流程库解析、限制在库内；CLI/SDK 仍按 cwd 解析。无源码环境下 agent 读不到本文件，编写流程前应先调 `flow_guide`（MCP 启动的 `instructions` 里也会提示）。
 
 ## 组合测试套件
 
