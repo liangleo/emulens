@@ -49,6 +49,7 @@ MCP 进程在启动时读取环境变量，模型在首次 OCR 时加载，因�
 - `adb` 在 `PATH` 中，且模拟器已启动（`adb devices` 能看到设备）。
 - 已执行 `uv sync`；`.mcp.json` 由 harness 启动时读取，修改后需重启 harness/编辑器。
 - 流程文件默认放 `flows/`（不提交），格式与示例见 [flows.md](flows.md) 和 `examples/flows/`。
+- `EMULENS_FLOWS_DIR` / `EMULENS_OUTPUT_DIR` 可把流程库与输出目录固定到绝对路径；从业务工程启动 MCP 时建议设置，避免写入业务仓库。
 
 连接后按以下顺序验证（Claude Code 中工具名为 `mcp__emulens__*`）：
 
@@ -69,7 +70,7 @@ Agent 首次握手时还会收到服务内置的 `instructions`（同一份要�
 |---|---|---|
 | `list_devices` | — | `{devices:[...]}`（serial/state/details） |
 | `get_device_info` | `serial` | 型号、分辨率、Android 版本、SDK |
-| `capture_screen` | `serial` | `{serial, status, path}` |
+| `capture_screen` | `serial, path?` | `{serial, status, path}`；传 `path` 时写入 `flows/` 内（流程参考图，必须 `.png`） |
 | `ocr_image` | `path, region?` | 标准 OCR 结果 |
 | `ocr_device` | `serial, region?` | 截图后识别，`device.serial` 已填充 |
 | `ocr_batch` | `serials: list[str], region?` | `{status:"queued", task_ids}` |

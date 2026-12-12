@@ -14,7 +14,11 @@ def main() -> None:
     parser.add_argument(
         "--var", action="append", default=[], metavar="KEY=VALUE", help="流程变量"
     )
-    parser.add_argument("--output-dir", default="output/flows", help="报告与截图目录")
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="报告与截图目录（默认 <EMULENS_OUTPUT_DIR>/flows）",
+    )
     args = parser.parse_args()
 
     variables: dict[str, str] = {}

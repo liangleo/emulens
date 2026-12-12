@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from emulens.adb_capture import (
     capture_screenshot,
     capture_screenshots,
     get_device_info,
     list_devices,
 )
+from emulens.config import output_dir as default_output_dir
 
 
 class EmulatorManager:
@@ -23,9 +26,12 @@ class EmulatorManager:
                 return device
         raise RuntimeError(f"设备未连接或未授权：{serial}")
 
-    def capture(self, serial: str, output: str = "output/screenshot.png"):
+    def capture(self, serial: str, output: str | Path | None = None):
         self.require_device(serial)
-        return capture_screenshot(serial, output)
+        target = (
+            Path(output) if output is not None else default_output_dir() / "screenshot.png"
+        )
+        return capture_screenshot(serial, target)
 
     def info(self, serial: str) -> dict[str, str | None]:
         self.require_device(serial)
@@ -34,7 +40,7 @@ class EmulatorManager:
     def capture_many(
         self,
         serials: list[str] | None = None,
-        output_dir: str = "output/captures",
+        output_dir: str | Path | None = None,
     ) -> list[dict[str, str]]:
         if serials is None:
             serials = [device["serial"] for device in self.devices()]

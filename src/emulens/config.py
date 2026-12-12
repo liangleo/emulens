@@ -5,9 +5,16 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 DEFAULT_PROVIDER = "paddleocr"
 DEFAULT_MAX_IMAGE_SIZE = 1920
+DEFAULT_OUTPUT_DIR = "output"
+
+
+def output_dir() -> Path:
+    """Root output directory; EMULENS_OUTPUT_DIR overrides the cwd-relative default."""
+    return Path(os.environ.get("EMULENS_OUTPUT_DIR", DEFAULT_OUTPUT_DIR)).expanduser()
 
 
 @dataclass(frozen=True)

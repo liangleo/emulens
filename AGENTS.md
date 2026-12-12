@@ -61,7 +61,7 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 
 - 所有模块使用 `from __future__ import annotations`，路径统一 `pathlib.Path`。
 - 面向上层的错误信息与 CLI 输出用中文，代码标识符用英文。
-- 生成物只写 `output/`（JSON、截图、可视化 PNG）；`models/` 仅存放可选的项目级模型，当前为空。
+- 生成物只写 `output/`（JSON、截图、可视化 PNG）；`models/` 仅存放可选的项目级模型，当前为空。所有入口（CLI、MCP、HTTP、SDK、流程）的输出根目录统一走 `emulens.config.output_dir()`，可用 `EMULENS_OUTPUT_DIR` 覆盖（流程库用 `EMULENS_FLOWS_DIR`）。
 - 新增功能走 console script 入口（`pyproject.toml` 的 `[project.scripts]`），根目录只保留项目级配置。
 - 新增图片处理逻辑优先复用 `src/emulens/image_processor.py`，不要重复实现读图/缩放。
 - OCR 结果对外只暴露 `predict()` 的标准结构；字段命名遵循 `confidence`/`bbox`/`center`/`*_ms`，不要退回旧的 `score`/`box`/`elapsed_seconds`。

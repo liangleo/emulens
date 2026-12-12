@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
 
 from emulens.adb_capture import list_devices
+from emulens.config import output_dir as default_output_dir
 from emulens.scheduler import TaskScheduler
 from emulens.scheduler.operations import submit_batch
 
@@ -47,7 +47,7 @@ def main() -> None:
         "stats": stats,
     }
 
-    output = Path("output/benchmark.json")
+    output = default_output_dir() / "benchmark.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))

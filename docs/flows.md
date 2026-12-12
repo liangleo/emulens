@@ -4,7 +4,7 @@ EmuLens 提供通用流程 runner：用 YAML 描述「等待、断言、点击�
 
 - 流程库目录：默认 `flows/`，可用 `EMULENS_FLOWS_DIR` 覆盖；`flows/` 是本地运行库（内容不提交 Git，仅保留目录），模板放在 `examples/flows/`
 - 变量：内置 `{serial}`，其余通过 `--var KEY=VALUE` 传入
-- 报告：`output/flows/<name>-<timestamp>.json`；失败时自动截图 `output/flows/<name>-fail-<n>.png`
+- 报告：`<EMULENS_OUTPUT_DIR>/flows/<name>-<timestamp>.json`（默认 `output/flows/`）；失败时自动截图到同目录
 
 ## 文件格式
 
@@ -88,7 +88,7 @@ screens:
 - 报告步骤里出现 `cache_hit: "<界面名>"`，流程报告顶层有 `screen_cache: {hits, misses, references}`。
 - 排查命中率时把 `emulens.flows` logger 开到 DEBUG；miss 会记录最近参考图的名称、双哈希距离与像素差。
 
-参考图来源：从 `output/flows/` 的结束/失败截图或手动截图复制到 `screens/`，每个界面一张；界面改版后替换 PNG 即可。
+参考图来源：从 `output/flows/` 的结束/失败截图或手动截图复制到 `screens/`，每个界面一张；界面改版后替换 PNG 即可。经用户确认后，agent 也可以用 MCP `capture_screen(serial, path="<项目>/screens/<界面>.png")` 直接写入 `flows/` 内（只允许 `.png`）。
 
 ## 给非开发同学的建议
 

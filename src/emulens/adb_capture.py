@@ -10,6 +10,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from emulens.config import output_dir as default_output_dir
+
 logger = logging.getLogger("emulens.adb")
 
 _GETPROP_RE = re.compile(r"^\[([^\]]+)\]: \[(.*)\]$")
@@ -118,13 +120,14 @@ def get_screen_size(serial: str, timeout: int = 20) -> tuple[int, int]:
 
 def capture_screenshots(
     serials: list[str],
-    output_dir: str | Path = "output/captures",
+    output_dir: str | Path | None = None,
     timeout: int = 30,
 ) -> list[dict[str, str]]:
     """Capture each device independently; one failure never stops the others."""
+    root = Path(output_dir) if output_dir is not None else default_output_dir() / "captures"
     results: list[dict[str, str]] = []
     for serial in serials:
-        target = Path(output_dir) / f"{_safe_serial(serial)}.png"
+        target = root / f"{_safe_serial(serial)}.png"
         start = time.perf_counter()
         try:
             path = capture_screenshot(serial, target, timeout=timeout)
@@ -143,9 +146,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="ADB device screenshot helper")
     parser.add_argument("--list", action="store_true", help="列出已连接设备")
     parser.add_argument("--info", metavar="SERIAL", help="输出设备信息 JSON")
-    parser.add_argument("--all", action="store_true", help="截图所有在线设备到 output/captures/")
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="截图所有在线设备到 <EMULENS_OUTPUT_DIR>/captures/",
+    )
     parser.add_argument("--serial", help="ADB serial，例如 emulator-5554")
-    parser.add_argument("--output", default="output/screenshot.png")
+    parser.add_argument(
+        "--output",
+        default=None,
+        help="截图保存路径（默认 <EMULENS_OUTPUT_DIR>/screenshot.png）",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="输出截图任务日志")
     args = parser.parse_args()
 
@@ -175,7 +186,8 @@ def main() -> None:
 
     if not args.serial:
         parser.error("截图时必须指定 --serial 或 --all")
-    print(capture_screenshot(args.serial, args.output))
+    target = Path(args.output) if args.output else default_output_dir() / "screenshot.png"
+    print(capture_screenshot(args.serial, target))
 
 
 if __name__ == "__main__":

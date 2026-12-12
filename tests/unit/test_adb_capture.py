@@ -167,3 +167,14 @@ def test_capture_screenshots_logs_each_task(monkeypatch, tmp_path: Path, caplog)
     messages = [record.getMessage() for record in caplog.records]
     assert any("emulator-5554" in m and "成功" in m and "ms" in m for m in messages)
     assert any("192.168.1.2:5555" in m and "失败" in m and "ms" in m for m in messages)
+
+
+def test_capture_screenshots_uses_output_env(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setattr(
+        "emulens.adb_capture.subprocess.run", lambda *a, **k: _completed(PNG)
+    )
+
+    results = capture_screenshots(["emulator-5554"])
+
+    assert Path(results[0]["path"]).parent == tmp_path / "out" / "captures"

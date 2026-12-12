@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from emulens.config import output_dir as default_output_dir
 from emulens.ocr import get_ocr_engine
 from emulens.vision.region import normalize_region
 
@@ -27,7 +28,7 @@ def main() -> None:
 
     result = get_ocr_engine().predict(image_path, region=region)
 
-    output_dir = Path("output")
+    output_dir = default_output_dir()
     output_dir.mkdir(parents=True, exist_ok=True)
     json_path = output_dir / f"{image_path.stem}_ocr.json"
     json_path.write_text(

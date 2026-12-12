@@ -32,3 +32,20 @@ def test_blank_provider_falls_back_to_default() -> None:
 def test_invalid_max_image_size_raises(value: str) -> None:
     with pytest.raises(ValueError):
         load_settings({"EMULENS_MAX_IMAGE_SIZE": value})
+
+def test_output_dir_defaults_to_relative_output(monkeypatch) -> None:
+    from pathlib import Path
+
+    from emulens.config import output_dir
+
+    monkeypatch.delenv("EMULENS_OUTPUT_DIR", raising=False)
+
+    assert output_dir() == Path("output")
+
+
+def test_output_dir_honors_env(monkeypatch, tmp_path) -> None:
+    from emulens.config import output_dir
+
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(tmp_path / "out"))
+
+    assert output_dir() == tmp_path / "out"

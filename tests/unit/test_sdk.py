@@ -239,3 +239,21 @@ def test_submit_batch_passes_region(monkeypatch) -> None:
     EmuLens().submit_batch(["a"], region=[0, 0, 10, 10])
 
     assert captured["region"] == (0, 0, 10, 10)
+
+
+def test_default_output_dir_honors_env(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(tmp_path / "out"))
+    captured: dict = {}
+
+    def fake_capture(serial, output):
+        captured["target"] = Path(output)
+        return Path(output)
+
+    monkeypatch.setattr(sdk_module, "capture_screenshot", fake_capture)
+    monkeypatch.setattr(
+        sdk_module, "get_ocr_engine", lambda: type("E", (), {"predict": lambda *a, **k: {}})()
+    )
+
+    EmuLens().ocr_device("192.168.1.2:5555")
+
+    assert captured["target"].parent == tmp_path / "out"

@@ -13,6 +13,7 @@ import yaml
 
 from emulens.adb_capture import _safe_serial, capture_screenshot, get_screen_size
 from emulens.adb_input import clear_text, keyevent, launch_app, swipe, tap, type_text
+from emulens.config import output_dir as default_output_dir
 from emulens.flows.screen_cache import ScreenCache
 from emulens.ocr import get_ocr_engine
 from emulens.vision.text_locator import MODES, find_text, item_center
@@ -125,7 +126,7 @@ def run_flow(
     *,
     serial: str | None = None,
     variables: dict[str, str] | None = None,
-    output_dir: str | Path = "output/flows",
+    output_dir: str | Path | None = None,
     _seen: set[Path] | None = None,
 ) -> dict[str, Any]:
     """Execute a flow dict or YAML file and return its report."""
@@ -148,7 +149,7 @@ def run_flow(
     all_vars = {"serial": resolved_serial, **(variables or {})}
     name = str(data["name"])
     safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", name)
-    output = Path(output_dir)
+    output = Path(output_dir) if output_dir is not None else default_output_dir() / "flows"
     output.mkdir(parents=True, exist_ok=True)
 
     defaults = data.get("defaults") or {}

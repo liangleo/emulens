@@ -546,3 +546,19 @@ def test_ocr_batch_rejects_bad_region(monkeypatch) -> None:
 
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_ocr_capture_honors_output_env(monkeypatch, tmp_path) -> None:
+    captured: dict = {}
+
+    def fake_capture(serial: str, target):
+        captured["target"] = Path(target)
+        return target
+
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setattr(server_module, "capture_screenshot", fake_capture)
+    monkeypatch.setattr(server_module, "get_ocr_engine", lambda: _CaptureEngine())
+
+    client.post("/ocr/capture?serial=emulator-5554")
+
+    assert captured["target"].parent == tmp_path / "out"

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from emulens.adb_capture import _run_adb, _safe_serial, capture_screenshot
+from emulens.config import output_dir as default_output_dir
 from emulens.ocr import get_ocr_engine
 from emulens.vision.text_locator import MODES, find_text, item_center
 
@@ -35,14 +36,15 @@ def tap_text(
     ignore_case: bool = False,
     min_confidence: float | None = None,
     region: tuple[int, int, int, int] | None = None,
-    output_dir: str | Path = "output",
+    output_dir: str | Path | None = None,
     timeout: int = 30,
 ) -> dict[str, Any]:
     """Capture the device, locate keyword and tap the first match center."""
     if mode not in MODES:
         raise ValueError(f"未知匹配模式：{mode}")
 
-    target = Path(output_dir) / f"{_safe_serial(serial)}.png"
+    root = Path(output_dir) if output_dir is not None else default_output_dir()
+    target = root / f"{_safe_serial(serial)}.png"
     image = capture_screenshot(serial, target, timeout=timeout)
     result = get_ocr_engine().predict(
         image,

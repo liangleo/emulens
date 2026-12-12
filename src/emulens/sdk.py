@@ -13,6 +13,7 @@ from emulens.adb_input import swipe as adb_swipe
 from emulens.adb_input import tap as adb_tap
 from emulens.adb_input import tap_text as adb_tap_text
 from emulens.adb_input import type_text as adb_type_text
+from emulens.config import output_dir as default_output_dir
 from emulens.emulator_manager import EmulatorManager
 from emulens.flows import run_flow as run_flow_file
 from emulens.ocr import get_ocr_engine
@@ -23,8 +24,10 @@ from emulens.vision.text_locator import find_text as locate_text
 
 
 class EmuLens:
-    def __init__(self, output_dir: str | Path = "output") -> None:
-        self._output_dir = Path(output_dir)
+    def __init__(self, output_dir: str | Path | None = None) -> None:
+        self._output_dir = (
+            Path(output_dir) if output_dir is not None else default_output_dir()
+        )
         self._manager = EmulatorManager()
 
     def devices(self, online_only: bool = True) -> list[dict[str, str]]:

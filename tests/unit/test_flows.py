@@ -770,3 +770,12 @@ def test_missing_screens_dir_keeps_behavior(monkeypatch, stubs, tmp_path: Path) 
 
     assert engine.calls == 1
     assert report["screen_cache"] is None
+
+
+def test_run_flow_default_output_honors_env(stubs, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(tmp_path / "out"))
+    flow = {"name": "out", "steps": [{"action": "tap", "x": 1, "y": 2}]}
+
+    report = run_flow(flow, serial="s")
+
+    assert Path(report["report_path"]).parent == tmp_path / "out" / "flows"

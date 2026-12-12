@@ -26,6 +26,7 @@ from emulens.adb_input import (
     tap_text,
     type_text,
 )
+from emulens.config import output_dir as default_output_dir
 from emulens.ocr import get_ocr_engine
 from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch, submit_device_ocr, submit_ocr
@@ -180,7 +181,7 @@ def device_info(serial: str):
 
 @app.post("/devices/{serial}/capture")
 def capture_device(serial: str):
-    target = Path("output") / f"{_safe_serial(serial)}.png"
+    target = default_output_dir() / f"{_safe_serial(serial)}.png"
     try:
         path = capture_screenshot(serial, target)
     except RuntimeError as exc:
@@ -307,7 +308,7 @@ def ocr_capture(
     region: str | None = Query(None, description="识别区域 x,y,w,h"),
 ):
     parsed_region = _region_or_400(region)
-    target = Path("output") / f"{_safe_serial(serial)}_capture.png"
+    target = default_output_dir() / f"{_safe_serial(serial)}_capture.png"
     try:
         image_path = capture_screenshot(serial, target)
         return get_ocr_engine().predict(

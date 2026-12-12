@@ -19,7 +19,9 @@ from emulens.adb_input import swipe as adb_swipe
 from emulens.adb_input import tap as adb_tap
 from emulens.adb_input import tap_text as adb_tap_text
 from emulens.adb_input import type_text as adb_type_text
+from emulens.config import output_dir
 from emulens.flows import run_flow as run_flow_file
+from emulens.flows.store import flows_dir
 from emulens.flows.store import list_flows as list_flow_files
 from emulens.flows.store import read_flow as read_flow_text
 from emulens.flows.store import write_flow as save_flow
@@ -40,6 +42,9 @@ mcp = FastMCP(
         "滚动、输入文本、按键分别用 swipe、type_text、keyevent。\n"
         "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
         "run_flow 执行并返回每步报告；编写或修改流程前先调用 flow_guide 获取全部动作与参数。"
+        "流程跑通后如发现某界面会被反复使用，可先建议用户添加参考截图；"
+        "用户确认后用 capture_screen(serial, path=\"<项目>/screens/<界面>.png\") 保存，"
+        "不要未经确认自动添加。"
         "流程中位置固定的 wait_text/assert_text/wait_gone 加 region=[x, y, w, h] 限定识别区域，"
         "可显著降低 OCR 耗时并减少误匹配。\n"
         "ocr_batch 提交后台任务后，用 get_task_status 轮询。\n"
@@ -82,10 +87,24 @@ def get_device_info(serial: str) -> dict:
     return adb_device_info(serial)
 
 
+def _flow_asset_path(value: str) -> Path:
+    root = flows_dir()
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    resolved = candidate.expanduser().resolve()
+    if root not in resolved.parents:
+        raise ValueError(f"截图路径必须位于 flows 目录内：{value}（{root}）")
+    if resolved.suffix.lower() != ".png":
+        raise ValueError(f"参考图必须是 PNG：{value}")
+    return resolved
+
+
 @mcp.tool()
-def capture_screen(serial: str) -> dict:
-    """截取指定设备屏幕并保存到 output/。"""
-    target = Path("output") / f"{_safe_serial(serial)}.png"
+def capture_screen(serial: str, path: str | None = None) -> dict:
+    """截取指定设备屏幕。默认保存到 output/；传 path 时保存到 flows/ 目录内，
+    用作流程参考图（必须 .png，例如 "starwars/screens/main.png"）。"""
+    target = _flow_asset_path(path) if path else output_dir() / f"{_safe_serial(serial)}.png"
     return {"serial": serial, "status": "success", "path": str(capture_screenshot(serial, target))}
 
 
@@ -100,7 +119,7 @@ def ocr_image(path: str, region: list[int] | None = None) -> dict:
 def ocr_device(serial: str, region: list[int] | None = None) -> dict:
     """截取指定设备屏幕并识别文字；region=[x, y, w, h] 限定识别区域。"""
     parsed_region = normalize_region(region)
-    target = Path("output") / f"{_safe_serial(serial)}.png"
+    target = output_dir() / f"{_safe_serial(serial)}.png"
     return _predict(
         capture_screenshot(serial, target),
         device={"serial": serial},
@@ -284,6 +303,13 @@ steps:
       - action: swipe
         from: [360, 1000]
         to: [360, 400]
+
+参考截图缓存（可选，大幅提速）：
+- 流程目录下建 screens/，每个稳定界面一张 PNG（按界面命名，如 main.png、task-panel.png），
+  流程顶层加 screens: {dir: screens}
+- 截图：用户确认后调用 capture_screen(serial, path="<项目>/screens/main.png")；
+  路径必须在 flows/ 内且以 .png 结尾
+- 首次命中会 OCR 参考图并生成同名 .json 侧车；替换 PNG 后自动重算；弹窗/过渡界面不要添加
 
 写入用 write_flow（会校验），执行用 run_flow(path, serial, variables?)。"""
 

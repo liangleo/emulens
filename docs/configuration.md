@@ -24,6 +24,20 @@ export PADDLE_OCR_REC_MODEL_NAME=PP-OCRv6_small_rec
 
 `PP-OCRv6_tiny_*` 更快，但实测会漏掉部分关键文本；`PP-OCRv5_mobile_*` 比 v6_small 慢且精度更低，不推荐。未设置模型名/目录时使用 PaddleX 默认缓存 `~/.paddlex/official_models/`。项目 `models/` 仅存放可选本地模型，已被 gitignore（保留 `.gitkeep`）。
 
+## 输出目录
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `EMULENS_OUTPUT_DIR` | `output` | 所有生成物的根目录：MCP 截图、`emulens-ocr` JSON、`emulens-adb` 截图、SDK、HTTP 截图、批量任务与流程报告（`<根>/flows/`）；相对值按启动进程的 cwd 解析 |
+
+从业务工程启动 MCP 时建议设成绝对路径，避免截图和报告落进业务仓库：
+
+```bash
+export EMULENS_OUTPUT_DIR=/path/to/emulens/output
+```
+
+显式传入的 `--output` / `output_dir` 参数优先于该环境变量。
+
 ## 共享模型（remote provider）
 
 `emulens-flow`、`emulens-ocr`、`emulens-mcp` 都是独立进程，默认各自加载一份 PaddleOCR（实测初始化约 1.4s、常驻约 860MB）。需要同时或反复运行时，先启动 `uv run emulens-server`，再让客户端走 HTTP：

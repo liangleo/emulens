@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 from emulens.mcp_server import mcp
 
@@ -325,3 +326,82 @@ def test_flow_guide_covers_all_actions() -> None:
 
 def test_instructions_point_to_flow_guide() -> None:
     assert "flow_guide" in mcp.instructions
+
+
+def test_capture_screen_defaults_to_output(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.chdir(tmp_path)
+
+    def fake_capture(serial, target):
+        return Path(target).resolve()
+
+    monkeypatch.setattr(server_module, "capture_screenshot", fake_capture)
+
+    result = server_module.capture_screen("emulator-5554")
+
+    assert result["path"] == str(tmp_path / "output" / "emulator-5554.png")
+
+
+def test_capture_screen_writes_inside_flows_directory(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    flows = tmp_path / "flows"
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    def fake_capture(serial, target):
+        return Path(target).resolve()
+
+    monkeypatch.setattr(server_module, "capture_screenshot", fake_capture)
+
+    result = server_module.capture_screen("s", "starwars/screens/main.png")
+
+    assert result["path"] == str(flows / "starwars" / "screens" / "main.png")
+
+
+def test_capture_screen_rejects_paths_outside_flows(monkeypatch, tmp_path) -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(tmp_path / "flows"))
+    monkeypatch.setattr(
+        server_module, "capture_screenshot", lambda serial, target: Path(target)
+    )
+
+    with pytest.raises(ValueError, match="flows 目录内"):
+        server_module.capture_screen("s", "../escape.png")
+
+    with pytest.raises(ValueError, match="必须是 PNG"):
+        server_module.capture_screen("s", "starwars/screens/main.jpg")
+
+
+def test_capture_screen_honors_output_env(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setattr(
+        server_module, "capture_screenshot", lambda serial, target: Path(target).resolve()
+    )
+
+    result = server_module.capture_screen("emulator-5554")
+
+    assert result["path"] == str(tmp_path / "out" / "emulator-5554.png")
+
+
+def test_ocr_device_honors_output_env(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(tmp_path / "out"))
+    seen: dict = {}
+
+    def fake_capture(serial, target):
+        seen["target"] = Path(target)
+        return tmp_path / "shot.png"
+
+    monkeypatch.setattr(server_module, "capture_screenshot", fake_capture)
+    monkeypatch.setattr(server_module, "_predict", lambda *args, **kwargs: {"ok": True})
+
+    server_module.ocr_device("emulator-5554")
+
+    assert seen["target"] == tmp_path / "out" / "emulator-5554.png"

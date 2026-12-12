@@ -45,3 +45,16 @@ def test_cli_rejects_bad_region(engine, monkeypatch, tmp_path: Path) -> None:
 
     with pytest.raises(SystemExit):
         cli_module.main()
+
+
+def test_cli_writes_to_output_env(engine, monkeypatch, tmp_path: Path) -> None:
+    image = tmp_path / "a.png"
+    image.write_bytes(b"png")
+    out = tmp_path / "out"
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["emulens-ocr", str(image)])
+
+    cli_module.main()
+
+    assert (out / "a_ocr.json").exists()
