@@ -107,6 +107,8 @@ uv run emulens-flow flows/example/example-suite.yaml --serial <serial> --var nam
 
 退出码：成功 `0`，流程失败 `1`。报告路径会打印在最后一行。
 
+反复跑流程时，每个 `emulens-flow` 进程都会重新加载一份 PaddleOCR。可以先启动 `uv run emulens-server`，再用 `EMULENS_OCR_PROVIDER=remote` 运行流程，复用服务进程里的同一份模型（详见 [configuration.md](configuration.md#共享模型remote-provider)）。
+
 ## MCP
 
 | Tool | 参数 | 说明 |

@@ -24,11 +24,27 @@ export PADDLE_OCR_REC_MODEL_NAME=PP-OCRv6_small_rec
 
 `PP-OCRv6_tiny_*` 更快，但实测会漏掉部分关键文本；`PP-OCRv5_mobile_*` 比 v6_small 慢且精度更低，不推荐。未设置模型名/目录时使用 PaddleX 默认缓存 `~/.paddlex/official_models/`。项目 `models/` 仅存放可选本地模型，已被 gitignore（保留 `.gitkeep`）。
 
+## 共享模型（remote provider）
+
+`emulens-flow`、`emulens-ocr`、`emulens-mcp` 都是独立进程，默认各自加载一份 PaddleOCR（实测初始化约 1.4s、常驻约 860MB）。需要同时或反复运行时，先启动 `uv run emulens-server`，再让客户端走 HTTP：
+
+```bash
+export EMULENS_OCR_PROVIDER=remote
+export EMULENS_OCR_URL=http://127.0.0.1:8000   # 默认值
+uv run emulens-flow flows/example/example-suite.yaml --serial emulator-5554
+```
+
+服务端处理截图并返回标准 OCR 结果，客户端不再加载模型。两点注意：
+
+- 只给客户端进程设置；不要给 `emulens-server` 自己设置 `EMULENS_OCR_PROVIDER=remote`，否则会请求自身。
+- 每帧截图多一次 localhost HTTP 往返（毫秒级），单次运行不值得，反复起进程时收益明显。
+
 ## OCR 行为
 
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
-| `EMULENS_OCR_PROVIDER` | `paddleocr` | OCR Provider；当前仅支持 `paddleocr`，未知值启动时报错 |
+| `EMULENS_OCR_PROVIDER` | `paddleocr` | OCR Provider：`paddleocr`（本地模型）或 `remote`（转发到运行中的 `emulens-server`），未知值报错 |
+| `EMULENS_OCR_URL` | `http://127.0.0.1:8000` | `remote` Provider 调用的服务地址 |
 | `EMULENS_MAX_IMAGE_SIZE` | `1920` | 降采样上限（宽/高较长边）；`0` 关闭降采样 |
 
 ## 输出

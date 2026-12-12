@@ -1,7 +1,11 @@
 from emulens.ocr.providers.base import OCRProvider, TextItem
 from emulens.ocr.providers.paddleocr_provider import PaddleOCRProvider
+from emulens.ocr.providers.remote_provider import RemoteProvider
 
-_PROVIDERS: dict[str, type[PaddleOCRProvider]] = {"paddleocr": PaddleOCRProvider}
+_PROVIDERS: dict[str, type[OCRProvider]] = {
+    "paddleocr": PaddleOCRProvider,
+    "remote": RemoteProvider,
+}
 
 
 def create_provider(name: str) -> OCRProvider:
@@ -13,4 +17,10 @@ def create_provider(name: str) -> OCRProvider:
     return factory()
 
 
-__all__ = ["OCRProvider", "PaddleOCRProvider", "TextItem", "create_provider"]
+__all__ = [
+    "OCRProvider",
+    "PaddleOCRProvider",
+    "RemoteProvider",
+    "TextItem",
+    "create_provider",
+]

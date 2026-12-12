@@ -40,6 +40,8 @@ MCP 进程在启动时读取环境变量，模型在首次 OCR 时加载，因�
 
 也可以只在启动 harness 的 shell 里 `export` 同名变量。注意 `.mcp.json` 会提交到仓库，改它是全局行为；只想本机加速时用 shell 环境变量。
 
+多个 MCP/CLI 进程同时跑时，可以常驻 `uv run emulens-server` 并设置 `EMULENS_OCR_PROVIDER=remote`（配 `EMULENS_OCR_URL`），让所有客户端共用服务进程里的一份模型。
+
 ## 首次接入
 
 前置条件：

@@ -70,7 +70,7 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 
 - PaddleOCR 3.x API 用 `predict()` 和结果对象的 `.json`，不是 2.x 的 `.ocr()` / 返回列表。归一化在 `PaddleOCRProvider`，改解析逻辑时保持标准结果 schema。
 - 默认超过 1920px 的图片会先降采样再 OCR（`EMULENS_MAX_IMAGE_SIZE` 可配，`0` 关闭），`bbox`/`center` 会按比例映射回原图坐标；临时文件在 `finally` 中删除。
-- OCR Provider 由 `EMULENS_OCR_PROVIDER` 选择（默认 `paddleocr`，通过 `emulens.ocr.providers.create_provider` 注册表创建）。
+- OCR Provider 由 `EMULENS_OCR_PROVIDER` 选择（默认 `paddleocr`，通过 `emulens.ocr.providers.create_provider` 注册表创建）；`remote` 会把截图 POST 到 `EMULENS_OCR_URL`（默认 `http://127.0.0.1:8000`）的 `/ocr`，用于多进程共享一份模型。不要给 `emulens-server` 自身设置 `remote`，会自我调用。
 - 首次识别会触发模型下载/初始化，可能很慢；这是懒加载，不是 bug。
 - 模型目录仅在设置了 `PADDLE_OCR_DET_MODEL_DIR` / `PADDLE_OCR_REC_MODEL_DIR` 且目录完整时才传入，否则走 PaddleX 默认缓存（`~/.paddlex/official_models/`）。
 - 模型档位由 `PADDLE_OCR_DET_MODEL_NAME` / `PADDLE_OCR_REC_MODEL_NAME` 选择，默认 medium；small 约 2.7× 提速但有少量误读，tiny 会漏关键文本。

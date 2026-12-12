@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Flow screen cache: `screens` config matches reference screenshots with dual dHash and reuses their cached OCR results.
+- `EMULENS_OCR_PROVIDER=remote` forwards OCR to a running `emulens-server` (`EMULENS_OCR_URL`, default `http://127.0.0.1:8000`), so flow/CLI/MCP processes share one PaddleOCR instead of loading a copy each.
 - MCP `flow_guide` returns a self-contained flow YAML reference (fields, all actions, parameters, example) so agents without repository access can author flows; the server `instructions` point to it.
 
 ## [1.2.0] - 2026-12-11
