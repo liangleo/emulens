@@ -25,6 +25,7 @@ EXPECTED = {
     "list_flows",
     "read_flow",
     "write_flow",
+    "flow_guide",
 }
 
 
@@ -309,3 +310,18 @@ def test_ocr_batch_passes_region(monkeypatch) -> None:
 
     assert result == {"status": "queued", "task_ids": ["t1"]}
     assert captured["region"] == (0, 0, 10, 10)
+
+
+def test_flow_guide_covers_all_actions() -> None:
+    import emulens.mcp_server as server_module
+    from emulens.flows.runner import ACTIONS
+
+    guide = server_module.flow_guide()
+    missing = {action for action in ACTIONS if action not in guide}
+    assert not missing, f"flow_guide 缺少动作说明：{sorted(missing)}"
+    for hint in ("region", "when_text", "while_text", "cache", "resolution", "variables"):
+        assert hint in guide, f"flow_guide 缺少说明：{hint}"
+
+
+def test_instructions_point_to_flow_guide() -> None:
+    assert "flow_guide" in mcp.instructions

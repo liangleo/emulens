@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Flow screen cache: `screens` config matches reference screenshots with dual dHash and reuses their cached OCR results.
+- MCP `flow_guide` returns a self-contained flow YAML reference (fields, all actions, parameters, example) so agents without repository access can author flows; the server `instructions` point to it.
 
 ## [1.2.0] - 2026-12-11
 

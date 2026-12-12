@@ -39,7 +39,7 @@ mcp = FastMCP(
         "需要坐标时先 capture_screen 拿到图片路径，再 find_text_coordinates(path, keyword)。"
         "滚动、输入文本、按键分别用 swipe、type_text、keyevent。\n"
         "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
-        "run_flow 执行并返回每步报告。"
+        "run_flow 执行并返回每步报告；编写或修改流程前先调用 flow_guide 获取全部动作与参数。"
         "流程中位置固定的 wait_text/assert_text/wait_gone 加 region=[x, y, w, h] 限定识别区域，"
         "可显著降低 OCR 耗时并减少误匹配。\n"
         "ocr_batch 提交后台任务后，用 get_task_status 轮询。\n"
@@ -228,6 +228,66 @@ def launch_app(serial: str, package: str) -> dict:
     return adb_launch_app(serial, package)
 
 
+FLOW_GUIDE = """\
+EmuLens 流程 YAML 速查（完整说明见仓库 docs/flows.md）。
+
+顶层字段：
+- name：必填
+- steps：必填，非空列表
+- resolution：[width, height] 坐标基准，默认 [720, 1280]；tap/swipe 坐标按它编写，\
+运行时按设备分辨率缩放
+- serial：可选，run_flow 未传 serial 时使用
+- defaults：{timeout: 15, interval: 1.0}，轮询类动作的默认超时与间隔
+- screens：参考截图缓存配置 {dir: "screens", match_distance?, band_distance?}
+
+变量：字符串值中的 {name} 会被替换；内置 {serial}；run_flow 的 variables 参数覆盖同名变量。
+
+动作（14 个；wait_text/wait_gone/assert_text/tap_text 支持 region、mode、cache 等识别参数）：
+- wait_text：{keyword, timeout?, interval?, mode?, ignore_case?, min_confidence?, region?, cache?} \
+轮询 OCR 直到文本出现
+- wait_gone：参数同 wait_text，轮询直到文本消失
+- assert_text：参数同 wait_text，出现即通过，超时报断言失败
+- tap_text：参数同 wait_text，出现后点击第一个匹配中心
+- tap：{x, y, when_text?} 按 resolution 基准坐标点击；\
+when_text 仅当该文本存在时执行，否则该步 skipped
+- swipe：{from: [x, y], to: [x, y], duration_ms?} 滑动，duration_ms 默认 300
+- type_text：{text} 输入文本；非 ASCII 需要设备安装并启用 ADBKeyboard
+- keyevent：{key} back/home/enter/menu/tab 或 Android keycode
+- clear_text：{count?} 光标移到末尾后删除 count 个字符，默认 32
+- launch_app：{package} 按包名启动应用
+- screenshot：{path?} 截图，默认保存到报告目录
+- sleep：{seconds} 固定等待
+- flow：{path, variables?} 嵌套执行子流程，相对路径基于当前流程文件所在目录
+- repeat：{times, steps, interval?, while_text?} 重复子步骤；while_text 存在时才执行该轮
+
+通用可选字段：
+- region：[x, y, w, h] 只识别该屏幕区域；固定 HUD/按钮用它显著提速并减少误匹配
+- cache：false 对该步禁用屏幕参考缓存（默认启用）
+- mode：contains（默认）/ exact / fuzzy（相似度阈值 0.6）
+- when_text：目前仅 tap 支持；repeat 用 while_text
+
+示例：
+name: demo
+resolution: [720, 1280]
+steps:
+  - action: launch_app
+    package: com.example.game
+  - action: wait_text
+    keyword: 进入游戏
+    timeout: 30
+    region: [0, 700, 720, 300]
+  - action: tap_text
+    keyword: 进入游戏
+  - action: repeat
+    times: 3
+    steps:
+      - action: swipe
+        from: [360, 1000]
+        to: [360, 400]
+
+写入用 write_flow（会校验），执行用 run_flow(path, serial, variables?)。"""
+
+
 @mcp.tool()
 def list_flows() -> dict:
     """列出流程库中的 YAML 文件（默认 flows/，可用 EMULENS_FLOWS_DIR 覆盖）。"""
@@ -245,6 +305,13 @@ def write_flow(path: str, content: str) -> dict:
     """创建或覆盖流程 YAML，写入前校验语法与动作，返回 name 与步骤数；
     位置固定的 wait_text/assert_text/wait_gone 建议加 region=[x, y, w, h] 降低 OCR 耗时。"""
     return save_flow(path, content)
+
+
+@mcp.tool()
+def flow_guide() -> str:
+    """返回流程 YAML 的写法速查：顶层字段、全部动作与参数、region/cache 等可选字段和示例。
+    编写或修改流程前先调用本工具，不需要访问仓库文档。"""
+    return FLOW_GUIDE
 
 
 @mcp.tool()

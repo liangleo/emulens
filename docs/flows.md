@@ -114,9 +114,10 @@ uv run emulens-flow flows/example/example-suite.yaml --serial <serial> --var nam
 | `list_flows` | — | 列出流程库中的 YAML |
 | `read_flow` | `path` | 读取流程原文 |
 | `write_flow` | `path, content` | 创建/覆盖，写入前校验语法与动作 |
+| `flow_guide` | — | 返回本文的精简速查；只有 MCP 连接、读不到仓库文档时先调用 |
 | `run_flow` | `path, serial, variables?` | 执行流程，返回步骤报告 |
 
-Agent 可以据此「新建流程 → 校验 → 执行」；`write_flow` 只允许写入 `flows/` 目录（防误写其他文件）。
+Agent 可以据此「新建流程 → 校验 → 执行」；`write_flow` 只允许写入 `flows/` 目录（防误写其他文件）。无源码环境下 agent 读不到本文件，编写流程前应先调 `flow_guide`（MCP 启动的 `instructions` 里也会提示）。
 
 ## 组合测试套件
 
