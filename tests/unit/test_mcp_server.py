@@ -29,6 +29,9 @@ EXPECTED = {
     "flow_guide",
     "promote_screen_reference",
     "read_screenshot",
+    "find_image",
+    "tap_image",
+    "crop_screenshot",
 }
 
 
@@ -330,6 +333,8 @@ def test_instructions_point_to_flow_guide() -> None:
     assert "flow_guide" in mcp.instructions
     assert "promote_screen_reference" in mcp.instructions
     assert "read_screenshot" in mcp.instructions
+    assert "find_image" in mcp.instructions
+    assert "crop_screenshot" in mcp.instructions
 
 
 def test_capture_screen_defaults_to_output(monkeypatch, tmp_path) -> None:
@@ -566,3 +571,210 @@ def test_read_screenshot_rejects_bad_paths(monkeypatch, tmp_path) -> None:
         server_module.read_screenshot("shot.jpg")
     with pytest.raises(ValueError, match="不存在"):
         server_module.read_screenshot("missing.png")
+
+
+def _real_png(path, width=200, height=120, seed=0):
+    import cv2
+    import numpy as np
+
+    image = np.random.default_rng(seed).integers(0, 256, (height, width, 3), np.uint8)
+    cv2.imwrite(str(path), image)
+    return image
+
+
+def test_find_image_matches_template(monkeypatch, tmp_path) -> None:
+    import cv2
+
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    template = flows / "starwars" / "templates" / "icon.png"
+    template.parent.mkdir(parents=True)
+    image = _real_png(tmp_path / "screen.png")
+    cv2.imwrite(str(template), image[30:70, 50:110])
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+    monkeypatch.setattr(
+        server_module, "capture_screenshot", _fake_capture(tmp_path / "screen.png")
+    )
+
+    result = server_module.find_image("emulator-5554", "starwars/templates/icon.png")
+
+    assert result["found"] is True
+    assert result["match"]["bbox"] == [50, 30, 60, 40]
+    assert result["screenshot"] == str(out / "emulator-5554.png")
+
+
+def _fake_capture(source):
+    from pathlib import Path
+
+    def fake(serial, target):
+        target = Path(target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(Path(source).read_bytes())
+        return target
+
+    return fake
+
+
+def test_find_image_reports_miss(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    template = flows / "templates" / "icon.png"
+    template.parent.mkdir(parents=True)
+    _real_png(tmp_path / "screen.png")
+    _real_png(template, width=20, height=20, seed=9)
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+    monkeypatch.setattr(
+        server_module, "capture_screenshot", _fake_capture(tmp_path / "screen.png")
+    )
+
+    result = server_module.find_image("s", "templates/icon.png", 0.99)
+
+    assert result["found"] is False
+    assert "match" not in result
+
+
+def test_find_image_validates_before_capture(monkeypatch, tmp_path) -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(tmp_path / "flows"))
+    calls = []
+    monkeypatch.setattr(server_module, "capture_screenshot", lambda *a, **k: calls.append(a))
+
+    with pytest.raises(ValueError, match="阈值"):
+        server_module.find_image("s", "templates/icon.png", 0)
+    assert calls == []
+
+
+def test_tap_image_taps_center(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(
+        server_module,
+        "find_image",
+        lambda serial, template, threshold=0.8: {
+            "found": True,
+            "template": "/flows/t.png",
+            "screenshot": "/out/s.png",
+            "match": {"confidence": 0.97, "center": [11, 22]},
+        },
+    )
+    tapped = []
+    monkeypatch.setattr(
+        server_module, "adb_tap", lambda serial, x, y: tapped.append((serial, x, y))
+    )
+
+    result = server_module.tap_image("s", "templates/t.png")
+
+    assert tapped == [("s", 11, 22)]
+    assert result["x"] == 11
+    assert result["y"] == 22
+    assert result["confidence"] == 0.97
+
+
+def test_tap_image_raises_when_missing(monkeypatch) -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+
+    monkeypatch.setattr(
+        server_module,
+        "find_image",
+        lambda serial, template, threshold=0.8: {"found": False, "template": template},
+    )
+
+    with pytest.raises(RuntimeError, match="未找到图片"):
+        server_module.tap_image("s", "templates/t.png")
+
+
+def test_image_tools_reject_bad_template_paths(monkeypatch, tmp_path) -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+
+    flows = tmp_path / "flows"
+    (flows / "templates").mkdir(parents=True)
+    (flows / "templates" / "icon.jpg").write_bytes(b"x")
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    with pytest.raises(ValueError, match="flows 目录内"):
+        server_module.find_image("s", "../escape.png")
+    with pytest.raises(ValueError, match="必须是 PNG"):
+        server_module.find_image("s", "templates/icon.jpg")
+    with pytest.raises(ValueError, match="模板不存在"):
+        server_module.find_image("s", "templates/missing.png")
+
+
+def test_crop_screenshot_writes_template(monkeypatch, tmp_path) -> None:
+    import cv2
+
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    out.mkdir()
+    image = _real_png(out / "shot.png", width=100, height=80)
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    result = server_module.crop_screenshot(
+        "shot.png", [10, 20, 30, 40], "starwars", "icon.png"
+    )
+
+    target = flows / "starwars" / "templates" / "icon.png"
+    assert result == {
+        "source": str(out / "shot.png"),
+        "path": str(target),
+        "region": [10, 20, 30, 40],
+        "replaced": False,
+    }
+    cropped = cv2.imread(str(target))
+    assert (cropped == image[20:60, 10:40]).all()
+
+
+def test_crop_screenshot_reports_overwrite_and_accepts_string_region(
+    monkeypatch, tmp_path
+) -> None:
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    out.mkdir()
+    _real_png(out / "shot.png", width=100, height=80)
+    target = flows / "p" / "templates" / "icon.png"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"old")
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    result = server_module.crop_screenshot("shot.png", "0,0,10,10", "p", "icon")
+
+    assert result["replaced"] is True
+    assert result["region"] == [0, 0, 10, 10]
+
+
+def test_crop_screenshot_rejects_bad_regions_and_names(monkeypatch, tmp_path) -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    out.mkdir()
+    _real_png(out / "shot.png", width=100, height=80)
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    with pytest.raises(ValueError, match="超出图片范围"):
+        server_module.crop_screenshot("shot.png", [90, 0, 30, 10], "p", "icon")
+    with pytest.raises(ValueError, match="大于 0"):
+        server_module.crop_screenshot("shot.png", [0, 0, 0, 10], "p", "icon")
+    with pytest.raises(ValueError, match="文件名"):
+        server_module.crop_screenshot("shot.png", [0, 0, 10, 10], "p", "../icon")

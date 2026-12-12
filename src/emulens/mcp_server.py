@@ -25,10 +25,12 @@ from emulens.flows.store import flows_dir, resolve_flow_path
 from emulens.flows.store import list_flows as list_flow_files
 from emulens.flows.store import read_flow as read_flow_text
 from emulens.flows.store import write_flow as save_flow
+from emulens.image_processor import load_image, save_image
 from emulens.ocr import get_ocr_engine
 from emulens.scheduler import get_scheduler
 from emulens.scheduler.operations import submit_batch
 from emulens.vision.region import normalize_region
+from emulens.vision.template import match_template, validate_threshold
 from emulens.vision.text_locator import find_text as locate_text
 
 mcp = FastMCP(
@@ -41,6 +43,8 @@ mcp = FastMCP(
         "需要坐标时先 capture_screen 拿到图片路径，再 find_text_coordinates(path, keyword)。"
         "需要亲眼看画面（挑参考图、确认弹窗、排查流程失败）时用 read_screenshot(图片路径)，"
         "它返回图片本身而不是文字。"
+        "图标等没有文字的元素用 find_image/tap_image 定位点击；"
+        "模板先用 crop_screenshot 从截图裁出并存到 flows/<项目>/templates/。"
         "滚动、输入文本、按键分别用 swipe、type_text、keyevent。\n"
         "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
         "run_flow 执行并返回每步报告；编写或修改流程前先调用 flow_guide 获取全部动作与参数。"
@@ -100,8 +104,15 @@ def _flow_asset_path(value: str) -> Path:
     if root not in resolved.parents:
         raise ValueError(f"截图路径必须位于 flows 目录内：{value}（{root}）")
     if resolved.suffix.lower() != ".png":
-        raise ValueError(f"参考图必须是 PNG：{value}")
+        raise ValueError(f"路径必须是 PNG：{value}")
     return resolved
+
+
+def _template_path(value: str) -> Path:
+    path = _flow_asset_path(value)
+    if not path.is_file():
+        raise ValueError(f"模板不存在：{value}")
+    return path
 
 
 def _output_asset_path(value: str) -> Path:
@@ -119,15 +130,19 @@ def _output_asset_path(value: str) -> Path:
     return resolved
 
 
-def _reference_target(project: str, name: str) -> Path:
+def _asset_target(project: str, name: str, folder: str) -> Path:
     stem = name[:-4] if name.lower().endswith(".png") else name
     if not stem or Path(stem).name != stem or stem in {".", ".."}:
-        raise ValueError(f"参考图名称必须是不含路径的文件名：{name}")
+        raise ValueError(f"名称必须是不含路径的文件名：{name}")
     root = flows_dir()
-    target = (root / project / "screens" / f"{stem}.png").resolve()
+    target = (root / project / folder / f"{stem}.png").resolve()
     if root not in target.parents:
-        raise ValueError(f"参考图路径必须位于 flows 目录内：{project}")
+        raise ValueError(f"路径必须位于 flows 目录内：{project}")
     return target
+
+
+def _reference_target(project: str, name: str) -> Path:
+    return _asset_target(project, name, "screens")
 
 
 def _screenshot_path(value: str) -> Path:
@@ -418,6 +433,80 @@ def read_screenshot(path: str) -> Image:
     """读取 output 或 flows 目录下的 PNG 截图并返回图片本身（不是文字）。
     用于查看界面、挑选参考图或排查流程失败；相对路径先按 output、再按 flows 解析。"""
     return Image(path=_screenshot_path(path))
+
+
+@mcp.tool()
+def find_image(serial: str, template: str, threshold: float = 0.8) -> dict:
+    """在设备当前画面中查找模板图片（图标、按钮），返回最佳匹配的位置与置信度。
+    template 是 flows/ 内的 PNG，相对路径按 flows/ 解析；未命中时 found=false。
+    threshold 为 0–1 的相似度阈值，默认 0.8。"""
+    validate_threshold(threshold)
+    source = _template_path(template)
+    target = output_dir() / f"{_safe_serial(serial)}.png"
+    screenshot = capture_screenshot(serial, target)
+    match = match_template(screenshot, source, threshold)
+    result = {
+        "serial": serial,
+        "template": str(source),
+        "threshold": threshold,
+        "found": match is not None,
+        "screenshot": str(screenshot),
+    }
+    if match is not None:
+        result["match"] = match
+    return result
+
+
+@mcp.tool()
+def tap_image(serial: str, template: str, threshold: float = 0.8) -> dict:
+    """截图并用模板匹配定位图标，点击最佳匹配的中心；未命中时报错。
+    template 是 flows/ 内的 PNG，相对路径按 flows/ 解析。"""
+    result = find_image(serial, template, threshold)
+    match = result.get("match")
+    if match is None:
+        raise RuntimeError(f"未找到图片：{template}（阈值 {threshold}）")
+    x, y = match["center"]
+    adb_tap(serial, x, y)
+    return {
+        "serial": serial,
+        "template": result["template"],
+        "confidence": match["confidence"],
+        "x": x,
+        "y": y,
+        "screenshot": result["screenshot"],
+        "status": "success",
+    }
+
+
+@mcp.tool()
+def crop_screenshot(
+    source: str,
+    region: list[int] | str,
+    project: str,
+    name: str,
+) -> dict:
+    """从 output/ 或 flows/ 的截图裁出模板图，保存为
+    flows/<project>/templates/<name>.png。只裁剪保存：不改流程 YAML、不生成侧车。
+    region 支持 [x, y, w, h] 或 "x,y,w,h"；越界或宽高为 0 时报错。"""
+    origin = _screenshot_path(source)
+    image = load_image(origin)
+    x, y, width, height = normalize_region(region)
+    image_height, image_width = image.shape[:2]
+    if width <= 0 or height <= 0:
+        raise ValueError(f"裁剪区域宽高必须大于 0：{region}")
+    if x < 0 or y < 0 or x + width > image_width or y + height > image_height:
+        raise ValueError(
+            f"裁剪区域超出图片范围：{region}（图片 {image_width}x{image_height}）"
+        )
+    target = _asset_target(project, name, "templates")
+    replaced = target.exists()
+    save_image(image[y : y + height, x : x + width], target)
+    return {
+        "source": str(origin),
+        "path": str(target),
+        "region": [x, y, width, height],
+        "replaced": replaced,
+    }
 
 
 @mcp.tool()

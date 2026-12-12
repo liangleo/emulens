@@ -90,9 +90,14 @@ Agent 首次握手时还会收到服务内置的 `instructions`（同一份要�
 | `flow_guide` | — | 流程 YAML 速查（顶层字段、全部动作与参数、示例）；无源码环境下编写流程前先调用 |
 | `promote_screen_reference` | `source, project, name` | 把 `output/` 里的候选截图复制为 `flows/<project>/screens/<name>.png`；只复制，不改 YAML、不生成侧车 |
 | `read_screenshot` | `path` | 返回 PNG 图片本身（MCP Image），用于查看界面、挑参考图、排查失败；相对路径先按 `output/` 再按 `flows/` 解析 |
+| `find_image` | `serial, template, threshold?` | 截图并模板匹配，返回 `{found, screenshot, match?}`；`match` 含 `confidence`、`bbox`、`center`；未命中 `found=false` |
+| `tap_image` | `serial, template, threshold?` | 截图、模板匹配并点击中心；未命中报「未找到图片」；`template` 限 `flows/` 内 PNG |
+| `crop_screenshot` | `source, region, project, name` | 从 `output/` 或 `flows/` 的截图裁出模板，保存为 `flows/<project>/templates/<name>.png`；只裁剪，不改 YAML |
 | `get_task_status` | `task_id` | 任务 dict（状态、结果、耗时） |
 
 `mode`：`contains`（默认）、`exact`、`fuzzy`（相似度阈值 0.6）。`region`：`[x, y, w, h]`，只识别该区域，返回坐标仍按原图计算；用于固定 HUD 或减少误匹配。
+
+模板匹配按原尺寸比较：模板必须与设备截图分辨率一致，换分辨率即失效；纯色模板或纯色截图不会命中。`threshold` 默认 0.8，越高越严格。
 
 ## 典型流程
 

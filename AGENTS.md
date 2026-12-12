@@ -29,14 +29,14 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - `src/emulens/ocr/engine.py` — 核心。`OCREngine` 接受可插拔 Provider，全局单例 `get_ocr_engine()` 被 CLI 与 HTTP/MCP 共用。`predict()` 返回 ROADMAP §5 的标准结构：`{task_id, device, image{width,height,path}, ocr{engine, init_duration_ms, duration_ms, text_count, items[{text,confidence,bbox,center}]}, status, created_at}`。
 - `src/emulens/ocr/providers/` — `base.py` 定义 `OCRProvider` Protocol 与 `TextItem`；`paddleocr_provider.py` 负责 PaddleOCR 3.x 懒加载与结果归一化。
 - `src/emulens/ocr_server.py` — FastAPI：健康/设备/截图/OCR/批量/任务接口；统一错误结构；`main()` 供 `emulens-server` 入口。
-- `src/emulens/mcp_server.py` — MCP stdio 服务（FastMCP），工具：`list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`tap`、`tap_text`、`swipe`、`type_text`、`keyevent`、`clear_text`、`launch_app`、`run_flow`、`list_flows`、`read_flow`、`write_flow`、`flow_guide`、`promote_screen_reference`、`read_screenshot`、`get_task_status`。
+- `src/emulens/mcp_server.py` — MCP stdio 服务（FastMCP），工具：`list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`tap`、`tap_text`、`swipe`、`type_text`、`keyevent`、`clear_text`、`launch_app`、`run_flow`、`list_flows`、`read_flow`、`write_flow`、`flow_guide`、`promote_screen_reference`、`read_screenshot`、`find_image`、`tap_image`、`crop_screenshot`、`get_task_status`。
 - `src/emulens/adb_capture.py` — subprocess 调 `adb`；设备列表、设备信息解析、单/批量截图、PNG 魔数校验；批量截图逐台记录成功/失败与耗时到 `emulens.adb` logger；`main()` 供 `emulens-adb` 入口。
 - `src/emulens/cli.py` — `emulens-ocr` 入口。
 - `src/emulens/emulator_manager.py` — 在线过滤、serial 校验、`info()` 与 `capture_many()` 组合。
 - `src/emulens/adb_input.py` — 输入操作：`tap`、`swipe`、`type_text`（ASCII 走 `input text`，非 ASCII 需 ADBKeyboard）、`keyevent`；`tap_text` 截图→识别→定位→点击首个匹配中心，未找到抛 `RuntimeError("未找到文本：...")`。
 - `src/emulens/flows/` — 声明式 YAML 流程：`runner.py`（解析/校验/变量替换/执行/报告）、`store.py`（`flows/` 库的 list/read/write，写入前校验且限制目录；`flows/` 内容不提交，模板在 `examples/flows/`）、`screen_cache.py`（参考截图双哈希匹配 + 懒加载 OCR 侧车）、`cli.py` 供 `emulens-flow` 入口。动作见 `docs/flows.md`。
 - `src/emulens/scheduler/` — `TaskScheduler`（有界队列、单 worker、状态/重试/统计）；`operations.py` 提供 `submit_ocr`、`submit_device_ocr`、`submit_batch`。
-- `src/emulens/vision/text_locator.py` — `find_text`（contains/exact/fuzzy）、`find_text_center`、`sort_text_items`；区域识别用 `predict(region=(x,y,w,h))`。`src/emulens/vision/region.py` 的 `normalize_region()` 统一解析 `x,y,w,h` 字符串或序列。
+- `src/emulens/vision/text_locator.py` — `find_text`（contains/exact/fuzzy）、`find_text_center`、`sort_text_items`；区域识别用 `predict(region=(x,y,w,h))`。`src/emulens/vision/region.py` 的 `normalize_region()` 统一解析 `x,y,w,h` 字符串或序列。`src/emulens/vision/template.py` 负责灰度模板匹配（`match_template`、`validate_threshold`），MCP `find_image`/`tap_image` 与 `crop_screenshot` 基于它。
 - `src/emulens/sdk.py` — `EmuLens` SDK：设备、截图、OCR、定位、批量任务。
 - `examples/` — SDK 与 HTTP 客户端示例。
 - `scripts/benchmark.py` — 5 设备批量 OCR 基准，输出 `output/benchmark.json`。
@@ -77,3 +77,4 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - `adb` 必须在 `PATH` 中；单进程 CPU 推理是当前基线，不要假设并发安全（引擎单例有锁，但推理本身串行）。
 - 批量截图逐台执行并捕获异常，单台离线只影响该项结果；截图写入 `output/captures/`。
 - 服务上传图片会落到临时文件并在 `finally` 中删除；`/ocr/capture` 的截图保留在 `output/`。
+- 模板匹配按原尺寸比较：模板图与设备截图分辨率绑定，换分辨率会失配；纯色模板/纯色截图不会命中；模板图放 `flows/<项目>/templates/`。

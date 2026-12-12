@@ -25,9 +25,10 @@
 | 调度器 | `src/emulens/scheduler/scheduler.py` | 有界队列、单 worker 串行执行、任务状态/重试/统计 | queue、threading |
 | 任务操作 | `src/emulens/scheduler/operations.py` | OCR 与截图识别的任务构建 | scheduler、ocr、adb_capture |
 | 文本定位 | `src/emulens/vision/text_locator.py` | 关键词查找（contains/exact/fuzzy）、中心点、阅读顺序排序 | 标准库 |
+| 模板匹配 | `src/emulens/vision/template.py` | 灰度 `matchTemplate`、阈值校验、最佳匹配 bbox/center | cv2、image_processor |
 | CLI | `src/emulens/cli.py` | `emulens-ocr` 入口 | ocr |
 | HTTP API | `src/emulens/ocr_server.py` | 健康、设备、截图、OCR、批量与异步任务；统一错误结构 | ocr、scheduler、adb_capture、fastapi |
-| MCP | `src/emulens/mcp_server.py` | 设备、截图、OCR、文本定位、点击、滑动、输入、按键、清空与启动共 20 个工具 | ocr、adb_capture、adb_input、scheduler、mcp |
+| MCP | `src/emulens/mcp_server.py` | 设备、截图、OCR、文本/图片定位、点击、滑动、输入、按键、清空、启动与流程共 26 个工具 | ocr、adb_capture、adb_input、scheduler、mcp |
 
 依赖规则：
 
@@ -141,7 +142,8 @@ src/emulens/
 │   ├── scheduler.py
 │   └── operations.py
 ├── vision/
-│   └── text_locator.py
+│   ├── text_locator.py
+│   └── template.py
 tests/{unit,integration,fixtures}
 docs/{architecture.md,diagrams/,superpowers/}
 scripts/{setup.sh,benchmark.py}
