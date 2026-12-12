@@ -88,6 +88,7 @@ Agent 首次握手时还会收到服务内置的 `instructions`（同一份要�
 | `read_flow` | `path` | `{path, content}` |
 | `write_flow` | `path, content` | 写入前校验；返回 `{path, name, steps}` |
 | `flow_guide` | — | 流程 YAML 速查（顶层字段、全部动作与参数、示例）；无源码环境下编写流程前先调用 |
+| `promote_screen_reference` | `source, project, name` | 把 `output/` 里的候选截图复制为 `flows/<project>/screens/<name>.png`；只复制，不改 YAML、不生成侧车 |
 | `get_task_status` | `task_id` | 任务 dict（状态、结果、耗时） |
 
 `mode`：`contains`（默认）、`exact`、`fuzzy`（相似度阈值 0.6）。`region`：`[x, y, w, h]`，只识别该区域，返回坐标仍按原图计算；用于固定 HUD 或减少误匹配。

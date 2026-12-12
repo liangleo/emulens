@@ -123,7 +123,7 @@ curl -X POST "http://127.0.0.1:8000/ocr/capture?serial=emulator-5554"
 
 ## 8. MCP 服务器
 
-通过 stdio 暴露 `list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`tap`、`tap_text`、`swipe`、`type_text`、`keyevent`、`clear_text`、`launch_app`、`run_flow`、`list_flows`、`read_flow`、`write_flow`、`flow_guide`、`get_task_status` 共 21 个工具，详见 [docs/mcp.md](docs/mcp.md)：
+通过 stdio 暴露 `list_devices`、`get_device_info`、`capture_screen`、`ocr_image`、`ocr_device`、`ocr_batch`、`find_text`、`find_text_coordinates`、`tap`、`tap_text`、`swipe`、`type_text`、`keyevent`、`clear_text`、`launch_app`、`run_flow`、`list_flows`、`read_flow`、`write_flow`、`flow_guide`、`promote_screen_reference`、`get_task_status` 共 22 个工具，详见 [docs/mcp.md](docs/mcp.md)：
 
 ```bash
 uv run emulens-mcp

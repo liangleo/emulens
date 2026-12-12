@@ -88,6 +88,21 @@ screens:
 - 报告步骤里出现 `cache_hit: "<界面名>"`，流程报告顶层有 `screen_cache: {hits, misses, references}`。
 - 排查命中率时把 `emulens.flows` logger 开到 DEBUG；miss 会记录最近参考图的名称、双哈希距离与像素差。
 
+### 何时加参考图
+
+参考图有冷启动成本：首次命中要对整张参考图做 OCR（本机约 +5s），之后每次命中才省约 0.5–2s，所以至少要跨步骤或跨运行命中 2–3 次才回本。
+
+满足以下条件再加：
+
+- 同一画面在流程中被多个步骤等待/点击，或单步长时间轮询；
+- 识别的是全屏或大区域（已缩到小 `region` 的单次识别收益很小）；
+- 画面稳定：操作完成后的静止态，不是动画过渡帧；
+- 同一画面被多个流程复用（回本更快）。
+
+不要加：只出现一次的界面、转场动画、内容随机的弹窗、底部区域高频变化的滚动列表。
+
+验收：连跑两次（第一次冷、第二次热），热跑报告 `screen_cache.hits > 0` 且 `misses` 低、总耗时低于基线；miss 多时把 `emulens.flows` 开到 DEBUG 看最近距离再调 `match_distance`/`band_distance`；出现误命中时改用专属目录或对该步 `cache: false`。
+
 参考图来源：从 `output/flows/` 的结束/失败截图或手动截图复制到 `screens/`，每个界面一张；界面改版后替换 PNG 即可。经用户确认后，agent 也可以用 MCP `capture_screen(serial, path="<项目>/screens/<界面>.png")` 直接写入 `flows/` 内（只允许 `.png`）。
 
 ## 给非开发同学的建议
@@ -119,6 +134,7 @@ uv run emulens-flow flows/example/example-suite.yaml --serial <serial> --var nam
 | `read_flow` | `path` | 读取流程原文 |
 | `write_flow` | `path, content` | 创建/覆盖，写入前校验语法与动作 |
 | `flow_guide` | — | 返回本文的精简速查；只有 MCP 连接、读不到仓库文档时先调用 |
+| `promote_screen_reference` | `source, project, name` | 把 `output/` 中的候选截图复制为 `flows/<project>/screens/<name>.png` |
 | `run_flow` | `path, serial, variables?` | 执行流程，返回步骤报告；`path` 相对 `flows/` 解析 |
 
 Agent 可以据此「新建流程 → 校验 → 执行」；`write_flow` 只允许写入 `flows/` 目录（防误写其他文件）。注意 MCP 的 `path` 基准与其他入口不同：相对流程库解析、限制在库内；CLI/SDK 仍按 cwd 解析。无源码环境下 agent 读不到本文件，编写流程前应先调 `flow_guide`（MCP 启动的 `instructions` 里也会提示）。

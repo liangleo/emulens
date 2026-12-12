@@ -42,9 +42,11 @@ mcp = FastMCP(
         "滚动、输入文本、按键分别用 swipe、type_text、keyevent。\n"
         "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
         "run_flow 执行并返回每步报告；编写或修改流程前先调用 flow_guide 获取全部动作与参数。"
-        "流程跑通后如发现某界面会被反复使用，可先建议用户添加参考截图；"
-        "用户确认后用 capture_screen(serial, path=\"<项目>/screens/<界面>.png\") 保存，"
-        "不要未经确认自动添加。"
+        "流程跑通后如发现某界面会被反复使用，先建议用户添加参考截图；确认后优先用 "
+        "promote_screen_reference(报告里的截图路径, 项目, 名称) 复制，"
+        "界面已不在设备上且无留存截图时"
+        "才用 capture_screen(serial, path=\"<项目>/screens/<界面>.png\") 现截；"
+        "不要未经确认自动添加，加完重跑一次确认 screen_cache.hits 增加。"
         "流程中位置固定的 wait_text/assert_text/wait_gone 加 region=[x, y, w, h] 限定识别区域，"
         "可显著降低 OCR 耗时并减少误匹配。\n"
         "ocr_batch 提交后台任务后，用 get_task_status 轮询。\n"
@@ -98,6 +100,32 @@ def _flow_asset_path(value: str) -> Path:
     if resolved.suffix.lower() != ".png":
         raise ValueError(f"参考图必须是 PNG：{value}")
     return resolved
+
+
+def _output_asset_path(value: str) -> Path:
+    root = output_dir().expanduser().resolve()
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    resolved = candidate.expanduser().resolve()
+    if root not in resolved.parents:
+        raise ValueError(f"截图来源必须位于 output 目录内：{value}（{root}）")
+    if resolved.suffix.lower() != ".png":
+        raise ValueError(f"截图来源必须是 PNG：{value}")
+    if not resolved.is_file():
+        raise ValueError(f"截图不存在：{value}")
+    return resolved
+
+
+def _reference_target(project: str, name: str) -> Path:
+    stem = name[:-4] if name.lower().endswith(".png") else name
+    if not stem or Path(stem).name != stem or stem in {".", ".."}:
+        raise ValueError(f"参考图名称必须是不含路径的文件名：{name}")
+    root = flows_dir()
+    target = (root / project / "screens" / f"{stem}.png").resolve()
+    if root not in target.parents:
+        raise ValueError(f"参考图路径必须位于 flows 目录内：{project}")
+    return target
 
 
 @mcp.tool()
@@ -310,6 +338,12 @@ steps:
 - 截图：用户确认后调用 capture_screen(serial, path="<项目>/screens/main.png")；
   路径必须在 flows/ 内且以 .png 结尾
 - 首次命中会 OCR 参考图并生成同名 .json 侧车；替换 PNG 后自动重算；弹窗/过渡界面不要添加
+- 候选来源：报告里 screenshot 步骤的 detail.path；确认后用
+  promote_screen_reference(路径, "<项目>", "<名称>") 复制
+- 只有界面已不在设备上且没有留存截图时，才导航到该界面用 capture_screen(serial, path=...) 现截
+- 值不值得加：同一画面被多个步骤/多次运行命中（全屏或大区域识别）才加；
+  只出现一次、转场帧、随机弹窗不要加
+- 加完连跑两次，热跑看报告 screen_cache.hits/misses 与耗时；miss 多再调 match_distance/band_distance
 
 写入用 write_flow（会校验），执行用 run_flow(path, serial, variables?)；path 相对 flows/ 库解析。"""
 
@@ -338,6 +372,19 @@ def flow_guide() -> str:
     """返回流程 YAML 的写法速查：顶层字段、全部动作与参数、region/cache 等可选字段和示例。
     编写或修改流程前先调用本工具，不需要访问仓库文档。"""
     return FLOW_GUIDE
+
+
+@mcp.tool()
+def promote_screen_reference(source: str, project: str, name: str) -> dict:
+    """把 output 中的截图复制为流程参考图（flows/<project>/screens/<name>.png）。
+    只复制文件：不改流程 YAML、不生成侧车；替换同名 PNG 后侧车按哈希自动重算。
+    调用前先确认画面稳定且会被反复命中，并已征得用户同意。"""
+    origin = _output_asset_path(source)
+    target = _reference_target(project, name)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    replaced = target.exists()
+    target.write_bytes(origin.read_bytes())
+    return {"source": str(origin), "path": str(target), "replaced": replaced}
 
 
 @mcp.tool()

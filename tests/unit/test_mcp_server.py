@@ -27,6 +27,7 @@ EXPECTED = {
     "read_flow",
     "write_flow",
     "flow_guide",
+    "promote_screen_reference",
 }
 
 
@@ -326,6 +327,7 @@ def test_flow_guide_covers_all_actions() -> None:
 
 def test_instructions_point_to_flow_guide() -> None:
     assert "flow_guide" in mcp.instructions
+    assert "promote_screen_reference" in mcp.instructions
 
 
 def test_capture_screen_defaults_to_output(monkeypatch, tmp_path) -> None:
@@ -436,3 +438,75 @@ def test_run_flow_rejects_paths_outside_flows(monkeypatch, tmp_path) -> None:
 
     with pytest.raises(FlowError, match="flows 目录内"):
         server_module.run_flow("../evil.yaml", "s")
+
+
+def _png(tmp_path) -> Path:
+    path = tmp_path / "shot.png"
+    path.write_bytes(b"\x89PNG-candidate")
+    return path
+
+
+def test_promote_screen_reference_copies_into_flows(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    source = out / "flows" / "run-3.png"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"\x89PNG-candidate")
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    result = server_module.promote_screen_reference(
+        "flows/run-3.png", "starwars", "main.png"
+    )
+
+    target = flows / "starwars" / "screens" / "main.png"
+    assert result == {
+        "source": str(source),
+        "path": str(target),
+        "replaced": False,
+    }
+    assert target.read_bytes() == source.read_bytes()
+
+
+def test_promote_screen_reference_reports_overwrite(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    source = out / "shot.png"
+    out.mkdir()
+    source.write_bytes(b"\x89PNG-new")
+    target = flows / "starwars" / "screens" / "main.png"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"\x89PNG-old")
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    result = server_module.promote_screen_reference("shot.png", "starwars", "main")
+
+    assert result["replaced"] is True
+    assert target.read_bytes() == b"\x89PNG-new"
+
+
+def test_promote_screen_reference_rejects_bad_paths(monkeypatch, tmp_path) -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    out.mkdir()
+    (out / "shot.png").write_bytes(b"\x89PNG")
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    with pytest.raises(ValueError, match="output 目录内"):
+        server_module.promote_screen_reference("../escape.png", "starwars", "main")
+    with pytest.raises(ValueError, match="文件名"):
+        server_module.promote_screen_reference("shot.png", "starwars", "../main")
+    with pytest.raises(ValueError, match="flows 目录内"):
+        server_module.promote_screen_reference("shot.png", "../escape", "main")
+    with pytest.raises(ValueError, match="不存在"):
+        server_module.promote_screen_reference("missing.png", "starwars", "main")
