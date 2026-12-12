@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-12
+
 ### Added
 
 - Flow screen cache: `screens` config matches reference screenshots with dual dHash and reuses their cached OCR results.
@@ -87,7 +89,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - MCP list results are wrapped in objects (`{devices: [...]}`, `{coordinates: [...]}`) so clients receive valid JSON text.
 - Import-time name shadowing in the MCP server that broke `list_devices`.
 
-[Unreleased]: https://github.com/liangleo/emulens/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/liangleo/emulens/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/liangleo/emulens/releases/tag/v1.3.0
 [1.2.0]: https://github.com/liangleo/emulens/releases/tag/v1.2.0
 [1.1.0]: https://github.com/liangleo/emulens/releases/tag/v1.1.0
 [1.0.1]: https://github.com/liangleo/emulens/releases/tag/v1.0.1
