@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `EMULENS_OUTPUT_DIR` overrides the cwd-relative `output/` root for every entry point (MCP, HTTP, `emulens-ocr`, `emulens-adb`, SDK, scheduler and flow reports/screenshots), so launching MCP from another project no longer writes there.
 - MCP `capture_screen` accepts an optional `path` inside `flows/` (`.png` only), so agents can save flow reference screenshots after user confirmation.
 - MCP `promote_screen_reference` copies a candidate screenshot from `output/` into `flows/<project>/screens/<name>.png` (copy only; no YAML or sidecar changes).
+- MCP `read_screenshot` returns the PNG itself as MCP image content (paths limited to `output/` and `flows/`), so agents can inspect the screen instead of only OCR text.
 - MCP `flow_guide` returns a self-contained flow YAML reference (fields, all actions, parameters, example) so agents without repository access can author flows; the server `instructions` point to it.
 
 ## [1.2.0] - 2026-12-11

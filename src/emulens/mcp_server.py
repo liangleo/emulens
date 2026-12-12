@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP, Image
 
 from emulens.adb_capture import (
     _safe_serial,
@@ -39,6 +39,8 @@ mcp = FastMCP(
         "后续设备操作都要传该 serial。\n"
         "单次定位或点击优先用 tap_text(serial, keyword)，一步完成截图、识别、定位与点击；"
         "需要坐标时先 capture_screen 拿到图片路径，再 find_text_coordinates(path, keyword)。"
+        "需要亲眼看画面（挑参考图、确认弹窗、排查流程失败）时用 read_screenshot(图片路径)，"
+        "它返回图片本身而不是文字。"
         "滚动、输入文本、按键分别用 swipe、type_text、keyevent。\n"
         "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
         "run_flow 执行并返回每步报告；编写或修改流程前先调用 flow_guide 获取全部动作与参数。"
@@ -126,6 +128,30 @@ def _reference_target(project: str, name: str) -> Path:
     if root not in target.parents:
         raise ValueError(f"参考图路径必须位于 flows 目录内：{project}")
     return target
+
+
+def _screenshot_path(value: str) -> Path:
+    roots = [root.expanduser().resolve() for root in (output_dir(), flows_dir())]
+    candidate = Path(value).expanduser()
+    if candidate.is_absolute():
+        resolved = candidate.resolve()
+    else:
+        # 相对路径先按 output、再按 flows 解析，谁存在用谁。
+        resolved = None
+        for root in roots:
+            probe = (root / candidate).resolve()
+            if probe.is_file():
+                resolved = probe
+                break
+        if resolved is None:
+            resolved = (roots[0] / candidate).resolve()
+    if not any(root in resolved.parents for root in roots):
+        raise ValueError(f"截图路径必须位于 output 或 flows 目录内：{value}")
+    if resolved.suffix.lower() != ".png":
+        raise ValueError(f"截图必须是 PNG：{value}")
+    if not resolved.is_file():
+        raise ValueError(f"截图不存在：{value}")
+    return resolved
 
 
 @mcp.tool()
@@ -385,6 +411,13 @@ def promote_screen_reference(source: str, project: str, name: str) -> dict:
     replaced = target.exists()
     target.write_bytes(origin.read_bytes())
     return {"source": str(origin), "path": str(target), "replaced": replaced}
+
+
+@mcp.tool()
+def read_screenshot(path: str) -> Image:
+    """读取 output 或 flows 目录下的 PNG 截图并返回图片本身（不是文字）。
+    用于查看界面、挑选参考图或排查流程失败；相对路径先按 output、再按 flows 解析。"""
+    return Image(path=_screenshot_path(path))
 
 
 @mcp.tool()

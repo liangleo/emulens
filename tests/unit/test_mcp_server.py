@@ -28,6 +28,7 @@ EXPECTED = {
     "write_flow",
     "flow_guide",
     "promote_screen_reference",
+    "read_screenshot",
 }
 
 
@@ -328,6 +329,7 @@ def test_flow_guide_covers_all_actions() -> None:
 def test_instructions_point_to_flow_guide() -> None:
     assert "flow_guide" in mcp.instructions
     assert "promote_screen_reference" in mcp.instructions
+    assert "read_screenshot" in mcp.instructions
 
 
 def test_capture_screen_defaults_to_output(monkeypatch, tmp_path) -> None:
@@ -510,3 +512,57 @@ def test_promote_screen_reference_rejects_bad_paths(monkeypatch, tmp_path) -> No
         server_module.promote_screen_reference("shot.png", "../escape", "main")
     with pytest.raises(ValueError, match="不存在"):
         server_module.promote_screen_reference("missing.png", "starwars", "main")
+
+
+def test_read_screenshot_returns_flow_png(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    target = flows / "starwars" / "screens" / "main.png"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"\x89PNG-reference")
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    image = server_module.read_screenshot("starwars/screens/main.png")
+
+    assert image.path == target
+    assert image.to_image_content().mimeType == "image/png"
+
+
+def test_read_screenshot_prefers_output_and_allows_absolute(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    target = out / "flows" / "run-1.png"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"\x89PNG-run")
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    assert server_module.read_screenshot("flows/run-1.png").path == target
+    assert server_module.read_screenshot(str(target)).path == target
+
+
+def test_read_screenshot_rejects_bad_paths(monkeypatch, tmp_path) -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+
+    out = tmp_path / "out"
+    flows = tmp_path / "flows-root"
+    out.mkdir()
+    (out / "shot.jpg").write_bytes(b"\xff\xd8")
+    outside = tmp_path / "secret.png"
+    outside.write_bytes(b"\x89PNG")
+    monkeypatch.setenv("EMULENS_OUTPUT_DIR", str(out))
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+
+    with pytest.raises(ValueError, match="output 或 flows 目录内"):
+        server_module.read_screenshot(str(outside))
+    with pytest.raises(ValueError, match="必须是 PNG"):
+        server_module.read_screenshot("shot.jpg")
+    with pytest.raises(ValueError, match="不存在"):
+        server_module.read_screenshot("missing.png")
