@@ -148,6 +148,42 @@ def test_tasks_on_different_devices_run_concurrently() -> None:
     scheduler.shutdown()
 
 
+def test_cancel_running_task_stops_at_next_check(scheduler) -> None:
+    from emulens.scheduler.scheduler import raise_if_cancelled
+
+    started = threading.Event()
+    release = threading.Event()
+
+    def job():
+        started.set()
+        release.wait(2)
+        raise_if_cancelled()
+        return "unreachable"
+
+    task_id = scheduler.submit("flow", job)
+    assert started.wait(2)
+    assert scheduler.cancel(task_id) is True
+    release.set()
+
+    task = scheduler.wait(task_id, timeout=2)
+
+    assert task["status"] == "cancelled"
+    assert task["attempts"] == 1
+
+
+def test_task_cancelled_is_not_retried(scheduler) -> None:
+    from emulens.scheduler.scheduler import TaskCancelled
+
+    task_id = scheduler.submit(
+        "x", lambda: (_ for _ in ()).throw(TaskCancelled("任务已取消")), max_retries=2
+    )
+
+    task = scheduler.wait(task_id, timeout=2)
+
+    assert task["status"] == "cancelled"
+    assert task["attempts"] == 1
+
+
 def test_get_scheduler_reads_workers_env(monkeypatch) -> None:
     import emulens.scheduler as scheduler_module
 

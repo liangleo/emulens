@@ -95,6 +95,7 @@ Agent 首次握手时还会收到服务内置的 `instructions`（同一份要�
 | `tap_image` | `serial, template, threshold?` | 截图、模板匹配并点击中心；未命中报「未找到图片」；`template` 限 `flows/` 内 PNG |
 | `crop_screenshot` | `source, region, project, name` | 从 `output/` 或 `flows/` 的截图裁出模板，保存为 `flows/<project>/templates/<name>.png`；只裁剪，不改 YAML |
 | `get_task_status` | `task_id` | 任务 dict（状态、结果、耗时） |
+| `cancel_task` | `task_id` | `{task_id, cancelled, status}`；排队任务立即取消，运行中的任务在当前步骤结束后停止（协作式，不杀线程） |
 
 `mode`：`contains`（默认）、`exact`、`fuzzy`（相似度阈值 0.6）。`region`：`[x, y, w, h]`，只识别该区域，返回坐标仍按原图计算；用于固定 HUD 或减少误匹配。
 

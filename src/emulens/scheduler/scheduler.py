@@ -15,6 +15,28 @@ from uuid import uuid4
 STATUSES = ("queued", "running", "success", "failed", "cancelled")
 
 
+class TaskCancelled(Exception):
+    """任务已被取消。"""
+
+
+_local = threading.local()
+
+
+def set_cancel_event(event: threading.Event | None) -> None:
+    """登记当前线程执行的任务取消事件（worker 与流程 runner 共享线程）。"""
+    _local.event = event
+
+
+def cancel_requested() -> bool:
+    event = getattr(_local, "event", None)
+    return event is not None and event.is_set()
+
+
+def raise_if_cancelled() -> None:
+    if cancel_requested():
+        raise TaskCancelled("任务已取消")
+
+
 def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -35,6 +57,7 @@ class _Task:
     result: Any = None
     error: str | None = None
     event: threading.Event = field(default_factory=threading.Event, repr=False)
+    cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -112,16 +135,20 @@ class TaskScheduler:
         return task["result"]
 
     def cancel(self, task_id: str) -> bool:
+        """取消任务：排队中的立即取消，运行中的置位由执行方协作停止。"""
         with self._lock:
             task = self._tasks.get(task_id)
             if task is None:
                 raise KeyError(f"任务不存在：{task_id}")
-            if task.status != "queued":
-                return False
-            task.status = "cancelled"
-            task.finished_at = _now()
-        task.event.set()
-        return True
+            if task.status == "queued":
+                task.status = "cancelled"
+                task.finished_at = _now()
+                task.event.set()
+                return True
+            if task.status == "running":
+                task.cancel_event.set()
+                return True
+            return False
 
     def stats(self) -> dict[str, Any]:
         with self._lock:
@@ -193,34 +220,50 @@ class TaskScheduler:
         started = time.perf_counter()
         serial = (task.device or {}).get("serial")
         device_lock = self._lock_for_device(serial) if serial else None
-        while True:
-            task.attempts += 1
-            try:
-                if device_lock is not None:
-                    with device_lock:
+        set_cancel_event(task.cancel_event)
+        try:
+            while True:
+                task.attempts += 1
+                try:
+                    if device_lock is not None:
+                        with device_lock:
+                            result = task.fn()
+                    else:
                         result = task.fn()
-                else:
-                    result = task.fn()
-            except Exception as exc:
-                if task.attempts <= task.max_retries and _retryable(exc):
-                    continue
+                except TaskCancelled:
+                    with self._lock:
+                        task.status = "cancelled"
+                        task.error = "任务已取消"
+                        task.finished_at = _now()
+                        task.duration_ms = round(
+                            (time.perf_counter() - started) * 1000, 3
+                        )
+                    task.event.set()
+                    return
+                except Exception as exc:
+                    if task.attempts <= task.max_retries and _retryable(exc):
+                        continue
+                    with self._lock:
+                        task.status = "failed"
+                        task.error = str(exc) or exc.__class__.__name__
+                        task.finished_at = _now()
+                        task.duration_ms = round(
+                            (time.perf_counter() - started) * 1000, 3
+                        )
+                    task.event.set()
+                    return
+
+                if isinstance(result, dict):
+                    result["task_id"] = task.task_id
                 with self._lock:
-                    task.status = "failed"
-                    task.error = str(exc) or exc.__class__.__name__
+                    task.status = "success"
+                    task.result = result
                     task.finished_at = _now()
                     task.duration_ms = round((time.perf_counter() - started) * 1000, 3)
                 task.event.set()
                 return
-
-            if isinstance(result, dict):
-                result["task_id"] = task.task_id
-            with self._lock:
-                task.status = "success"
-                task.result = result
-                task.finished_at = _now()
-                task.duration_ms = round((time.perf_counter() - started) * 1000, 3)
-            task.event.set()
-            return
+        finally:
+            set_cancel_event(None)
 
 
 def _retryable(exc: Exception) -> bool:

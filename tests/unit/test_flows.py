@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import threading
 from pathlib import Path
 
 import cv2
@@ -922,3 +923,63 @@ def test_wait_image_optional_skips_on_timeout(monkeypatch, stubs, tmp_path: Path
     report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
 
     assert report["steps"][0]["status"] == "skipped"
+
+
+def test_cancel_stops_remaining_steps(stubs, monkeypatch) -> None:
+    from emulens.scheduler.scheduler import TaskCancelled, set_cancel_event
+
+    event = threading.Event()
+
+    def tap_then_cancel(serial, x, y):
+        stubs["tapped"].append((serial, x, y))
+        event.set()
+
+    monkeypatch.setattr(runner_module, "tap", tap_then_cancel)
+    set_cancel_event(event)
+    flow = {
+        "name": "cancel-demo",
+        "steps": [
+            {"action": "tap", "x": 1, "y": 2},
+            {"action": "type_text", "text": "x"},
+        ],
+    }
+    try:
+        with pytest.raises(TaskCancelled):
+            run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+    finally:
+        set_cancel_event(None)
+
+    report = json.loads(
+        next(Path(stubs["output_dir"]).glob("cancel-demo-*.json")).read_text()
+    )
+    assert report["status"] == "cancelled"
+    assert [step["status"] for step in report["steps"]] == ["success", "cancelled"]
+    assert stubs["typed"] == []
+
+
+def test_wait_text_stops_when_cancelled(monkeypatch, stubs) -> None:
+    from emulens.scheduler.scheduler import TaskCancelled, set_cancel_event
+
+    event = threading.Event()
+
+    class Engine:
+        def predict(self, image, *, device=None, region=None):
+            event.set()
+            return {"ocr": {"items": []}}
+
+    monkeypatch.setattr(runner_module, "get_ocr_engine", lambda: Engine())
+    set_cancel_event(event)
+    flow = {
+        "name": "cancel-wait",
+        "steps": [{"action": "wait_text", "keyword": "登录", "timeout": 30}],
+    }
+    try:
+        with pytest.raises(TaskCancelled):
+            run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+    finally:
+        set_cancel_event(None)
+
+    report = json.loads(
+        next(Path(stubs["output_dir"]).glob("cancel-wait-*.json")).read_text()
+    )
+    assert report["status"] == "cancelled"

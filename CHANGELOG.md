@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- MCP `cancel_task` cancels a background task (`submit_flow`/`ocr_batch`): queued tasks stop immediately, running flows stop at the next step boundary (cooperative, `cancelled` status), so a runaway `repeat` flow no longer requires killing the MCP process.
 - MCP `submit_flow` runs a flow in the background and returns a task id immediately, so flows longer than the client's MCP call timeout are polled via `get_task_status` instead of being aborted.
 - `EMULENS_WORKERS` sets the scheduler worker count (default 1): different devices run in parallel, tasks for the same device are serialized by a per-device lock, and `OCREngine.predict` holds a lock so one shared PaddleOCR predictor is never called concurrently.
 

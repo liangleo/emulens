@@ -16,6 +16,7 @@ from emulens.adb_input import clear_text, keyevent, launch_app, swipe, tap, type
 from emulens.config import output_dir as default_output_dir
 from emulens.flows.screen_cache import ScreenCache
 from emulens.ocr import get_ocr_engine
+from emulens.scheduler.scheduler import TaskCancelled, raise_if_cancelled
 from emulens.vision.template import match_template, validate_threshold
 from emulens.vision.text_locator import MODES, find_text, item_center
 
@@ -191,9 +192,17 @@ def run_flow(
         ctx["index"] = index
         started = time.perf_counter()
         try:
+            raise_if_cancelled()
             step = _substitute(raw_step, all_vars)
             action = step["action"]
             detail = _HANDLERS[action](step, ctx)
+        except TaskCancelled:
+            report["steps"].append(_record(index, action, "cancelled", started))
+            report["error"] = f"第 {index} 步（{action}）已取消"
+            report["status"] = "cancelled"
+            report["screen_cache"] = _screen_summary(ctx)
+            _write_report(report, output, safe_name)
+            raise
         except Exception as exc:
             if raw_step.get("optional"):
                 report["steps"].append(
@@ -334,6 +343,7 @@ def _poll(
     deadline = time.monotonic() + timeout
 
     while True:
+        raise_if_cancelled()
         items, hit = _ocr_items(step, ctx)
         matched = find_text(
             items,
@@ -469,6 +479,7 @@ def _poll_image(
     deadline = time.monotonic() + timeout
 
     while True:
+        raise_if_cancelled()
         screenshot = _latest_capture(ctx)
         match = match_template(screenshot, template, threshold)
         if match is not None:
@@ -506,11 +517,13 @@ def _handle_repeat(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
     nested = step["steps"]
     ran = 0
     for index in range(times):
+        raise_if_cancelled()
         if while_text:
             items, _ = _ocr_items(step, ctx, use_cache=False)
             if not find_text(items, str(while_text)):
                 break
         for nested_step in nested:
+            raise_if_cancelled()
             _HANDLERS[nested_step["action"]](nested_step, ctx)
         ran += 1
         if interval and index < times - 1:

@@ -33,6 +33,7 @@ EXPECTED = {
     "tap_image",
     "crop_screenshot",
     "submit_flow",
+    "cancel_task",
 }
 
 
@@ -337,6 +338,7 @@ def test_instructions_point_to_flow_guide() -> None:
     assert "find_image" in mcp.instructions
     assert "crop_screenshot" in mcp.instructions
     assert "submit_flow" in mcp.instructions
+    assert "cancel_task" in mcp.instructions
 
 
 def test_capture_screen_defaults_to_output(monkeypatch, tmp_path) -> None:
@@ -513,6 +515,27 @@ def test_submit_flow_requires_existing_file(monkeypatch, tmp_path) -> None:
 
     with pytest.raises(FlowError, match="流程文件不存在"):
         server_module.submit_flow("starwars/nope.yaml", "s")
+
+
+def test_cancel_task_returns_status(monkeypatch) -> None:
+    import emulens.mcp_server as server_module
+
+    cancelled: list = []
+
+    class FakeScheduler:
+        def cancel(self, task_id):
+            cancelled.append(task_id)
+            return True
+
+        def get(self, task_id):
+            return {"task_id": task_id, "status": "cancelled"}
+
+    monkeypatch.setattr(server_module, "get_scheduler", lambda: FakeScheduler())
+
+    result = server_module.cancel_task("task-1")
+
+    assert result == {"task_id": "task-1", "cancelled": True, "status": "cancelled"}
+    assert cancelled == ["task-1"]
 
 
 def _png(tmp_path) -> Path:

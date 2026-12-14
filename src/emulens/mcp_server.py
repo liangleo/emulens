@@ -50,6 +50,7 @@ mcp = FastMCP(
         "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
         "run_flow 执行并返回每步报告；"
         "长流程（可能超过客户端调用超时）用 submit_flow 提交后台，再用 get_task_status 轮询；"
+        "要中止后台任务用 cancel_task（运行中的任务在当前步骤结束后停止）；"
         "编写或修改流程前先调用 flow_guide 获取全部动作与参数。"
         "流程里图标类元素用 wait_image/tap_image，"
         "模板放流程同目录 templates/（用 crop_screenshot 裁）。"
@@ -558,6 +559,19 @@ def submit_flow(
 def get_task_status(task_id: str) -> dict:
     """查询任务状态与结果（task_id 由 ocr_batch 或 submit_flow 返回）。"""
     return get_scheduler().get(task_id)
+
+
+@mcp.tool()
+def cancel_task(task_id: str) -> dict:
+    """取消后台任务（task_id 由 submit_flow 或 ocr_batch 返回）。
+    排队中的任务立即取消；运行中的任务在当前步骤结束后停止（协作式，不杀线程）。"""
+    scheduler = get_scheduler()
+    cancelled = scheduler.cancel(task_id)
+    return {
+        "task_id": task_id,
+        "cancelled": cancelled,
+        "status": scheduler.get(task_id)["status"],
+    }
 
 
 def main() -> None:
