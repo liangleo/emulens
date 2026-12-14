@@ -983,3 +983,173 @@ def test_wait_text_stops_when_cancelled(monkeypatch, stubs) -> None:
         next(Path(stubs["output_dir"]).glob("cancel-wait-*.json")).read_text()
     )
     assert report["status"] == "cancelled"
+
+
+def test_tap_any_taps_first_matching_condition(monkeypatch, stubs) -> None:
+    engine = _use_engine(
+        monkeypatch,
+        [[_item("累计签到", [662, 198]), _item("充值瓜分", [400, 300])]],
+    )
+    flow = {
+        "name": "tap-any",
+        "steps": [
+            {
+                "action": "tap_any",
+                "conditions": [
+                    {"when_text": "累计签到", "x": 662, "y": 198},
+                    {"when_text": "充值瓜分", "x": 655, "y": 170},
+                ],
+            }
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    step = report["steps"][0]
+    assert step["status"] == "success"
+    assert step["detail"]["when_text"] == "累计签到"
+    assert step["detail"]["matched"] == "累计签到"
+    assert stubs["tapped"] == [("s", 662, 198)]
+    assert engine.calls == 1
+    assert len(stubs["captured"]) == 1
+
+
+def test_tap_any_matches_later_condition(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[_item("充值瓜分", [400, 300])]])
+    flow = {
+        "name": "tap-any",
+        "steps": [
+            {
+                "action": "tap_any",
+                "conditions": [
+                    {"when_text": "累计签到", "x": 662, "y": 198},
+                    {"when_text": "充值瓜分", "x": 655, "y": 170},
+                ],
+            }
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["steps"][0]["detail"]["when_text"] == "充值瓜分"
+    assert report["steps"][0]["detail"]["condition"] == 2
+    assert stubs["tapped"] == [("s", 655, 170)]
+
+
+def test_tap_any_condition_region_limits_matching(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[_item("签到", [100, 300])]])
+    flow = {
+        "name": "tap-any",
+        "steps": [
+            {
+                "action": "tap_any",
+                "conditions": [
+                    {
+                        "when_text": "签到",
+                        "x": 662,
+                        "y": 198,
+                        "region": [600, 100, 120, 160],
+                    }
+                ],
+            }
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["steps"][0]["detail"]["skipped"] is True
+    assert stubs["tapped"] == []
+
+
+def test_tap_any_skips_when_nothing_matches(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[_item("其他", [400, 300])]])
+    flow = {
+        "name": "tap-any",
+        "steps": [
+            {
+                "action": "tap_any",
+                "conditions": [{"when_text": "充值瓜分", "x": 655, "y": 170}],
+            }
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["steps"][0]["detail"]["skipped"] is True
+    assert stubs["tapped"] == []
+
+
+def test_tap_any_requires_conditions(stubs) -> None:
+    flow = {"name": "tap-any", "steps": [{"action": "tap_any"}]}
+
+    with pytest.raises(FlowError, match="conditions"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_repeat_optional_nested_step_is_skipped(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[]])
+    flow = {
+        "name": "repeat-optional",
+        "steps": [
+            {
+                "action": "repeat",
+                "times": 2,
+                "steps": [
+                    {"action": "wait_text", "keyword": "新手场", "timeout": 0, "optional": True},
+                    {"action": "tap", "x": 1, "y": 2},
+                ],
+            }
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert report["status"] == "success"
+    assert stubs["tapped"] == [("s", 1, 2)] * 2
+    assert report["steps"][0]["detail"]["skipped"] == 2
+
+
+def test_repeat_nested_failure_propagates(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[]])
+    flow = {
+        "name": "repeat-required",
+        "steps": [
+            {
+                "action": "repeat",
+                "times": 1,
+                "steps": [{"action": "wait_text", "keyword": "新手场", "timeout": 0}],
+            }
+        ],
+    }
+
+    with pytest.raises(FlowError, match="等待超时"):
+        run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+
+def test_repeat_optional_does_not_swallow_cancel(monkeypatch, stubs) -> None:
+    from emulens.scheduler.scheduler import TaskCancelled, set_cancel_event
+
+    event = threading.Event()
+
+    class Engine:
+        def predict(self, image, *, device=None, region=None):
+            event.set()
+            return {"ocr": {"items": []}}
+
+    monkeypatch.setattr(runner_module, "get_ocr_engine", lambda: Engine())
+    set_cancel_event(event)
+    flow = {
+        "name": "repeat-cancel",
+        "steps": [
+            {
+                "action": "repeat",
+                "times": 3,
+                "steps": [{"action": "wait_text", "keyword": "x", "timeout": 30, "optional": True}],
+            }
+        ],
+    }
+    try:
+        with pytest.raises(TaskCancelled):
+            run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+    finally:
+        set_cancel_event(None)

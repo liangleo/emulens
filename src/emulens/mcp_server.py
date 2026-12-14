@@ -336,7 +336,7 @@ EmuLens 流程 YAML 速查（完整说明见仓库 docs/flows.md）。
 
 变量：字符串值中的 {name} 会被替换；内置 {serial}；run_flow 的 variables 参数覆盖同名变量。
 
-动作（16 个；wait_text/wait_gone/assert_text/tap_text 支持 region、mode、cache 等识别参数）：
+动作（17 个；wait_text/wait_gone/assert_text/tap_text 支持 region、mode、cache 等识别参数）：
 - wait_text：{keyword, timeout?, interval?, mode?, ignore_case?, min_confidence?, region?, cache?} \
 轮询 OCR 直到文本出现
 - wait_gone：参数同 wait_text，轮询直到文本消失
@@ -344,6 +344,9 @@ EmuLens 流程 YAML 速查（完整说明见仓库 docs/flows.md）。
 - tap_text：参数同 wait_text，出现后点击第一个匹配中心
 - tap：{x, y, when_text?} 按 resolution 基准坐标点击；\
 when_text 仅当该文本存在时执行，否则该步 skipped
+- tap_any：{conditions: [{when_text, x, y, region?, mode?, ignore_case?, min_confidence?}]} \
+只截图 1 次、OCR 1 次，按顺序匹配各条件，点第一个命中的 x,y（按 resolution 缩放）；\
+region 只限制该条件的匹配范围；都不中返回 skipped，适合「多弹窗轮流出现」的场景
 - swipe：{from: [x, y], to: [x, y], duration_ms?} 滑动，duration_ms 默认 300
 - type_text：{text} 输入文本；非 ASCII 需要设备安装并启用 ADBKeyboard
 - keyevent：{key} back/home/enter/menu/tab 或 Android keycode
@@ -352,7 +355,8 @@ when_text 仅当该文本存在时执行，否则该步 skipped
 - screenshot：{path?} 截图，默认保存到报告目录
 - sleep：{seconds} 固定等待
 - flow：{path, variables?} 嵌套执行子流程，相对路径基于当前流程文件所在目录
-- repeat：{times, steps, interval?, while_text?} 重复子步骤；while_text 存在时才执行该轮
+- repeat：{times, steps, interval?, while_text?} 重复子步骤；while_text 存在时才执行该轮；\
+嵌套步骤支持 optional
 - wait_image：{template, threshold?, timeout?, interval?} 轮询截图做模板匹配，直到图标出现；\
 template 相对当前流程文件目录解析，建议放同目录 templates/ 下
 - tap_image：参数同 wait_image，出现后点击匹配中心；未出现则超时报错
@@ -360,8 +364,9 @@ template 相对当前流程文件目录解析，建议放同目录 templates/ �
 通用可选字段：
 - region：[x, y, w, h] 只识别该屏幕区域；固定 HUD/按钮用它显著提速并减少误匹配
 - cache：false 对该步禁用屏幕参考缓存（默认启用）
+- optional：true 时该步失败记为 skipped 并继续；顶层步骤与 repeat 的嵌套步骤都支持
 - mode：contains（默认）/ exact / fuzzy（相似度阈值 0.6）
-- when_text：目前仅 tap 支持；repeat 用 while_text
+- when_text：tap 与 tap_any 的条件内使用；repeat 用 while_text
 
 示例：
 name: demo

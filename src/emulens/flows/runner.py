@@ -27,6 +27,7 @@ ACTIONS = frozenset(
         "assert_text",
         "tap_text",
         "tap",
+        "tap_any",
         "swipe",
         "type_text",
         "keyevent",
@@ -403,6 +404,58 @@ def _handle_tap(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
     return {"x": x, "y": y}
 
 
+def _handle_tap_any(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+    conditions = step.get("conditions")
+    if not isinstance(conditions, list) or not conditions:
+        raise FlowError("tap_any 缺少非空 conditions")
+
+    items, _ = _ocr_items(step, ctx, use_cache=False)
+    for index, condition in enumerate(conditions, 1):
+        if not isinstance(condition, dict):
+            raise FlowError(f"tap_any 第 {index} 个条件必须是映射")
+        keyword = condition.get("when_text")
+        if not keyword:
+            raise FlowError(f"tap_any 第 {index} 个条件缺少 when_text")
+
+        candidates = items
+        region = condition.get("region")
+        if region is not None:
+            if not isinstance(region, list) or len(region) != 4:
+                raise FlowError(f"tap_any 第 {index} 个条件 region 需要 [x, y, w, h]")
+            rx, ry, rw, rh = (int(value) for value in region)
+            candidates = [
+                item
+                for item in items
+                if (center := item_center(item)) is not None
+                and rx <= center[0] < rx + rw
+                and ry <= center[1] < ry + rh
+            ]
+
+        matched = find_text(
+            candidates,
+            str(keyword),
+            mode=condition.get("mode", "contains"),
+            ignore_case=bool(condition.get("ignore_case", False)),
+            min_confidence=condition.get("min_confidence"),
+        )
+        if not matched:
+            continue
+
+        if "x" not in condition or "y" not in condition:
+            raise FlowError(f"tap_any 第 {index} 个条件缺少 x/y")
+        x, y = _scale_point(ctx, int(condition["x"]), int(condition["y"]))
+        tap(ctx["serial"], x, y)
+        return {
+            "when_text": str(keyword),
+            "matched": matched[0].get("text"),
+            "condition": index,
+            "x": x,
+            "y": y,
+        }
+
+    return {"skipped": True, "reason": "未匹配任何条件"}
+
+
 def _handle_swipe(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
     start = _require(step, "from")
     end = _require(step, "to")
@@ -516,6 +569,7 @@ def _handle_repeat(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
     while_text = step.get("while_text")
     nested = step["steps"]
     ran = 0
+    skipped = 0
     for index in range(times):
         raise_if_cancelled()
         if while_text:
@@ -524,11 +578,18 @@ def _handle_repeat(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
                 break
         for nested_step in nested:
             raise_if_cancelled()
-            _HANDLERS[nested_step["action"]](nested_step, ctx)
+            try:
+                _HANDLERS[nested_step["action"]](nested_step, ctx)
+            except TaskCancelled:
+                raise
+            except Exception:
+                if not nested_step.get("optional"):
+                    raise
+                skipped += 1
         ran += 1
         if interval and index < times - 1:
             time.sleep(interval)
-    return {"times": times, "steps": len(nested), "ran": ran}
+    return {"times": times, "steps": len(nested), "ran": ran, "skipped": skipped}
 
 
 def _handle_flow(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
@@ -563,6 +624,7 @@ _HANDLERS = {
     "assert_text": _handle_assert_text,
     "tap_text": _handle_tap_text,
     "tap": _handle_tap,
+    "tap_any": _handle_tap_any,
     "swipe": _handle_swipe,
     "type_text": _handle_type_text,
     "keyevent": _handle_keyevent,

@@ -35,6 +35,7 @@ steps:
 | `assert_text` | 同上 | 同等待；失败信息标记为断言 |
 | `tap_text` | 同上 | 等到出现后点击第一个匹配中心 |
 | `tap` | `x, y` | 坐标点击（设备像素） |
+| `tap_any` | `conditions: [{when_text, x, y, region?, mode?, ignore_case?, min_confidence?}]` | 截图 1 次、OCR 1 次，按顺序匹配条件并点击第一个命中项；都不中该步 skipped |
 | `swipe` | `from: [x,y], to: [x,y], duration_ms?` | 滑动 |
 | `type_text` | `text` | 输入文本：ASCII 走 `input text`（空格转 `%s`），非 ASCII 走 ADBKeyboard 广播 |
 | `keyevent` | `key` | `back` / `home` / `enter` / `menu` / `tab` 或数字键值 |
@@ -52,7 +53,7 @@ steps:
 ### 分辨率适配
 
 - 流程中的 `tap` / `swipe` 坐标按 `resolution`（默认 `720x1280`）编写；运行时读取设备实际分辨率（`wm size`，优先 Override size）并按比例缩放。
-- `tap_text` 使用 OCR 返回的设备像素坐标，不做缩放。
+- `tap_text` 使用 OCR 返回的设备像素坐标，不做缩放；`tap_any` 的 `x`/`y` 与 `tap` 一样按 `resolution` 缩放。
 - 流程默认按竖屏编写；横屏设备需要用横屏坐标重新编写或调整 `resolution`。
 
 ### 图标模板
@@ -103,7 +104,7 @@ screens:
 - 首次命中参考图时才 OCR 它，并把结果写入同名 `.json`；之后直接复用。
 - 命中后如果步骤带 `region`，只保留中心落在区域内的条目。
 - 未命中回落实时 OCR；参考图损坏或侧车失效会自动重算。
-- `tap.when_text` 与 `repeat.while_text` 始终实时 OCR，避免用缓存判断弹窗等状态。
+- `tap.when_text`、`tap_any` 与 `repeat.while_text` 始终实时 OCR，避免用缓存判断弹窗等状态。
 - 单个步骤可用 `cache: false` 强制实时 OCR。
 - 报告步骤里出现 `cache_hit: "<界面名>"`，流程报告顶层有 `screen_cache: {hits, misses, references}`。
 - 排查命中率时把 `emulens.flows` logger 开到 DEBUG；miss 会记录最近参考图的名称、双哈希距离与像素差。
@@ -198,6 +199,7 @@ steps:
 - 子流程继承父流程变量，`variables` 可覆盖；循环引用会被拒绝。
 - 任一步失败即终止，父报告中的 `flow` 步骤带子流程报告路径。
 - 顶层步骤加 `optional: true` 表示可选：失败（含缺少变量）时记为 `skipped` 并继续，适合「只有新号才出现的引导」「实名弹窗」等场景。
+- `repeat` 的嵌套步骤同样支持 `optional: true`（失败时跳过该子步骤，重复轮次继续）；取消（`cancel_task`）不会被当成可选项吞掉。`repeat` 报告 detail 里的 `skipped` 是嵌套步骤被跳过的总次数。
 
 ## 示例模板与本地流程库
 
