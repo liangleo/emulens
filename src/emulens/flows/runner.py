@@ -567,14 +567,17 @@ def _handle_repeat(step: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
         raise FlowError("repeat.times 必须 >= 1")
     interval = float(step.get("interval", 0))
     while_text = step.get("while_text")
+    while_gone_text = step.get("while_gone_text")
     nested = step["steps"]
     ran = 0
     skipped = 0
     for index in range(times):
         raise_if_cancelled()
-        if while_text:
+        if while_text or while_gone_text:
             items, _ = _ocr_items(step, ctx, use_cache=False)
-            if not find_text(items, str(while_text)):
+            if while_text and not find_text(items, str(while_text)):
+                break
+            if while_gone_text and find_text(items, str(while_gone_text)):
                 break
         for nested_step in nested:
             raise_if_cancelled()

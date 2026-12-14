@@ -44,7 +44,7 @@ steps:
 | `launch_app` | `package` | 通过 Launcher 启动应用（如 `cn.xkfk.games.starwars`） |
 | `clear_text` | `count?` | 光标移到末尾并退格 `count` 次（默认 32） |
 | `flow` | `path, variables?` | 执行子流程（相对路径按当前流程文件所在目录解析） |
-| `repeat` | `times, steps, interval?` | 重复执行一组步骤 `times` 次，每次间隔 `interval` 秒 |
+| `repeat` | `times, steps, interval?, while_text?, while_gone_text?` | 重复执行一组步骤 `times` 次，每次间隔 `interval` 秒；`while_text` 存在 / `while_gone_text` 不存在时才执行该轮 |
 | `wait_image` | `template, threshold?, timeout?, interval?` | 轮询截图做模板匹配，直到图标出现；`template` 相对流程文件目录解析 |
 | `tap_image` | 同上 | 等到出现后点击匹配中心 |
 
@@ -104,7 +104,7 @@ screens:
 - 首次命中参考图时才 OCR 它，并把结果写入同名 `.json`；之后直接复用。
 - 命中后如果步骤带 `region`，只保留中心落在区域内的条目。
 - 未命中回落实时 OCR；参考图损坏或侧车失效会自动重算。
-- `tap.when_text`、`tap_any` 与 `repeat.while_text` 始终实时 OCR，避免用缓存判断弹窗等状态。
+- `tap.when_text`、`tap_any` 与 `repeat.while_text`/`repeat.while_gone_text` 始终实时 OCR，避免用缓存判断弹窗等状态。
 - 单个步骤可用 `cache: false` 强制实时 OCR。
 - 报告步骤里出现 `cache_hit: "<界面名>"`，流程报告顶层有 `screen_cache: {hits, misses, references}`。
 - 排查命中率时把 `emulens.flows` logger 开到 DEBUG；miss 会记录最近参考图的名称、双哈希距离与像素差。

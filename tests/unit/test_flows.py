@@ -1153,3 +1153,43 @@ def test_repeat_optional_does_not_swallow_cancel(monkeypatch, stubs) -> None:
             run_flow(flow, serial="s", output_dir=stubs["output_dir"])
     finally:
         set_cancel_event(None)
+
+
+def test_repeat_while_gone_text_stops_when_text_appears(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[], [_item("自动")]])
+    flow = {
+        "name": "repeat-until",
+        "steps": [
+            {
+                "action": "repeat",
+                "times": 3,
+                "while_gone_text": "自动",
+                "steps": [{"action": "tap", "x": 1, "y": 2}],
+            }
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["tapped"] == [("s", 1, 2)]
+    assert report["steps"][0]["detail"]["ran"] == 1
+
+
+def test_repeat_while_gone_text_breaks_before_first_round(monkeypatch, stubs) -> None:
+    _use_engine(monkeypatch, [[_item("自动")]])
+    flow = {
+        "name": "repeat-until",
+        "steps": [
+            {
+                "action": "repeat",
+                "times": 3,
+                "while_gone_text": "自动",
+                "steps": [{"action": "tap", "x": 1, "y": 2}],
+            }
+        ],
+    }
+
+    report = run_flow(flow, serial="s", output_dir=stubs["output_dir"])
+
+    assert stubs["tapped"] == []
+    assert report["steps"][0]["detail"]["ran"] == 0

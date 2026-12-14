@@ -355,8 +355,8 @@ region 只限制该条件的匹配范围；都不中返回 skipped，适合「�
 - screenshot：{path?} 截图，默认保存到报告目录
 - sleep：{seconds} 固定等待
 - flow：{path, variables?} 嵌套执行子流程，相对路径基于当前流程文件所在目录
-- repeat：{times, steps, interval?, while_text?} 重复子步骤；while_text 存在时才执行该轮；\
-嵌套步骤支持 optional
+- repeat：{times, steps, interval?, while_text?, while_gone_text?} 重复子步骤；\
+while_text 存在 / while_gone_text 不存在时才执行该轮；嵌套步骤支持 optional
 - wait_image：{template, threshold?, timeout?, interval?} 轮询截图做模板匹配，直到图标出现；\
 template 相对当前流程文件目录解析，建议放同目录 templates/ 下
 - tap_image：参数同 wait_image，出现后点击匹配中心；未出现则超时报错
