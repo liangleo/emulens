@@ -32,6 +32,7 @@ EXPECTED = {
     "find_image",
     "tap_image",
     "crop_screenshot",
+    "submit_flow",
 }
 
 
@@ -335,6 +336,7 @@ def test_instructions_point_to_flow_guide() -> None:
     assert "read_screenshot" in mcp.instructions
     assert "find_image" in mcp.instructions
     assert "crop_screenshot" in mcp.instructions
+    assert "submit_flow" in mcp.instructions
 
 
 def test_capture_screen_defaults_to_output(monkeypatch, tmp_path) -> None:
@@ -445,6 +447,72 @@ def test_run_flow_rejects_paths_outside_flows(monkeypatch, tmp_path) -> None:
 
     with pytest.raises(FlowError, match="flows 目录内"):
         server_module.run_flow("../evil.yaml", "s")
+
+
+def test_submit_flow_queues_background_task(monkeypatch, tmp_path) -> None:
+    import emulens.mcp_server as server_module
+
+    flows = tmp_path / "flows"
+    flow = flows / "starwars" / "demo.yaml"
+    flow.parent.mkdir(parents=True)
+    flow.write_text("name: demo\nsteps:\n  - action: sleep\n    seconds: 0\n")
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(flows))
+    captured: dict = {}
+
+    class FakeScheduler:
+        def submit(self, kind, fn, *, device=None, max_retries=1):
+            captured.update(kind=kind, fn=fn, device=device, max_retries=max_retries)
+            return "task-1"
+
+    monkeypatch.setattr(server_module, "get_scheduler", lambda: FakeScheduler())
+    reports: list = []
+
+    def fake_run(path, **kwargs):
+        reports.append({"path": path, **kwargs})
+        return {"status": "success"}
+
+    monkeypatch.setattr(server_module, "run_flow_file", fake_run)
+
+    result = server_module.submit_flow("starwars/demo.yaml", "s", {"k": "v"})
+
+    assert result == {"status": "queued", "task_id": "task-1"}
+    assert captured["kind"] == "flow"
+    assert captured["device"] == {"serial": "s"}
+    assert captured["max_retries"] == 0
+    assert captured["fn"]() == {"status": "success"}
+    assert reports == [{"path": flow, "serial": "s", "variables": {"k": "v"}}]
+
+
+def test_submit_flow_rejects_outside_library(monkeypatch, tmp_path) -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+    from emulens.flows.runner import FlowError
+
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(tmp_path / "flows"))
+    calls: list = []
+
+    class FakeScheduler:
+        def submit(self, *args, **kwargs):
+            calls.append(args)
+
+    monkeypatch.setattr(server_module, "get_scheduler", lambda: FakeScheduler())
+
+    with pytest.raises(FlowError, match="flows 目录内"):
+        server_module.submit_flow("../evil.yaml", "s")
+    assert calls == []
+
+
+def test_submit_flow_requires_existing_file(monkeypatch, tmp_path) -> None:
+    import pytest
+
+    import emulens.mcp_server as server_module
+    from emulens.flows.runner import FlowError
+
+    monkeypatch.setenv("EMULENS_FLOWS_DIR", str(tmp_path / "flows"))
+
+    with pytest.raises(FlowError, match="流程文件不存在"):
+        server_module.submit_flow("starwars/nope.yaml", "s")
 
 
 def _png(tmp_path) -> Path:

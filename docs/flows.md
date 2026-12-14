@@ -156,8 +156,11 @@ uv run emulens-flow flows/example/example-suite.yaml --serial <serial> --var nam
 | `flow_guide` | — | 返回本文的精简速查；只有 MCP 连接、读不到仓库文档时先调用 |
 | `promote_screen_reference` | `source, project, name` | 把 `output/` 中的候选截图复制为 `flows/<project>/screens/<name>.png` |
 | `run_flow` | `path, serial, variables?` | 执行流程，返回步骤报告；`path` 相对 `flows/` 解析 |
+| `submit_flow` | `path, serial, variables?` | 后台执行并立即返回 `task_id`；用 `get_task_status` 轮询报告，避免长流程触发客户端调用超时 |
 
 Agent 可以据此「新建流程 → 校验 → 执行」；`write_flow` 只允许写入 `flows/` 目录（防误写其他文件）。注意 MCP 的 `path` 基准与其他入口不同：相对流程库解析、限制在库内；CLI/SDK 仍按 cwd 解析。无源码环境下 agent 读不到本文件，编写流程前应先调 `flow_guide`（MCP 启动的 `instructions` 里也会提示）。
+
+长时间流程（可能超过客户端 MCP 调用超时，部分客户端约 30 分钟）用 `submit_flow` 提交后台执行，它会立即返回 `task_id`；再用 `get_task_status(task_id)` 轮询，成功时 `result` 就是与 `run_flow` 相同的报告。它与 OCR 任务共用单 worker 队列，运行期间 `ocr_batch` 会排队。
 
 ## 组合测试套件
 

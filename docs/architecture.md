@@ -28,7 +28,7 @@
 | 模板匹配 | `src/emulens/vision/template.py` | 灰度 `matchTemplate`、阈值校验、最佳匹配 bbox/center | cv2、image_processor |
 | CLI | `src/emulens/cli.py` | `emulens-ocr` 入口 | ocr |
 | HTTP API | `src/emulens/ocr_server.py` | 健康、设备、截图、OCR、批量与异步任务；统一错误结构 | ocr、scheduler、adb_capture、fastapi |
-| MCP | `src/emulens/mcp_server.py` | 设备、截图、OCR、文本/图片定位、点击、滑动、输入、按键、清空、启动与流程共 26 个工具 | ocr、adb_capture、adb_input、scheduler、mcp |
+| MCP | `src/emulens/mcp_server.py` | 设备、截图、OCR、文本/图片定位、点击、滑动、输入、按键、清空、启动与流程共 27 个工具 | ocr、adb_capture、adb_input、scheduler、mcp |
 
 依赖规则：
 

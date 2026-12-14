@@ -20,6 +20,7 @@ from emulens.adb_input import tap as adb_tap
 from emulens.adb_input import tap_text as adb_tap_text
 from emulens.adb_input import type_text as adb_type_text
 from emulens.config import output_dir
+from emulens.flows import FlowError
 from emulens.flows import run_flow as run_flow_file
 from emulens.flows.store import flows_dir, resolve_flow_path
 from emulens.flows.store import list_flows as list_flow_files
@@ -47,7 +48,9 @@ mcp = FastMCP(
         "模板先用 crop_screenshot 从截图裁出并存到 flows/<项目>/templates/。"
         "滚动、输入文本、按键分别用 swipe、type_text、keyevent。\n"
         "多步骤测试用流程：list_flows 查看现有 YAML，write_flow 写入（会校验），"
-        "run_flow 执行并返回每步报告；编写或修改流程前先调用 flow_guide 获取全部动作与参数。"
+        "run_flow 执行并返回每步报告；"
+        "长流程（可能超过客户端调用超时）用 submit_flow 提交后台，再用 get_task_status 轮询；"
+        "编写或修改流程前先调用 flow_guide 获取全部动作与参数。"
         "流程里图标类元素用 wait_image/tap_image，"
         "模板放流程同目录 templates/（用 crop_screenshot 裁）。"
         "流程跑通后如发现某界面会被反复使用，先建议用户添加参考截图；确认后优先用 "
@@ -533,8 +536,27 @@ def run_flow(path: str, serial: str, variables: dict[str, str] | None = None) ->
 
 
 @mcp.tool()
+def submit_flow(
+    path: str, serial: str, variables: dict[str, str] | None = None
+) -> dict:
+    """把流程提交到后台执行并立即返回任务 ID，用 get_task_status 轮询结果。
+    长流程（可能超过 MCP 调用超时）用本工具；短流程可直接 run_flow。
+    path 相对 flows 库（EMULENS_FLOWS_DIR）解析。"""
+    resolved = resolve_flow_path(path)
+    if not resolved.is_file():
+        raise FlowError(f"流程文件不存在：{resolved}")
+    task_id = get_scheduler().submit(
+        "flow",
+        lambda: run_flow_file(resolved, serial=serial, variables=variables),
+        device={"serial": serial},
+        max_retries=0,
+    )
+    return {"status": "queued", "task_id": task_id}
+
+
+@mcp.tool()
 def get_task_status(task_id: str) -> dict:
-    """查询任务状态与结果（task_id 由 ocr_batch 返回）。"""
+    """查询任务状态与结果（task_id 由 ocr_batch 或 submit_flow 返回）。"""
     return get_scheduler().get(task_id)
 
 

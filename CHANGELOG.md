@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- MCP `submit_flow` runs a flow in the background and returns a task id immediately, so flows longer than the client's MCP call timeout are polled via `get_task_status` instead of being aborted.
+
 ## [1.4.0] - 2026-12-12
 
 ### Added
