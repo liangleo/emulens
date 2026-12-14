@@ -174,12 +174,11 @@ def keyevent(serial: str, key: str | int, *, timeout: int = 10) -> dict[str, Any
 
 
 def clear_text(serial: str, count: int = 32, *, timeout: int = 10) -> dict[str, Any]:
-    """Move the cursor to the end and delete backwards count times."""
+    """Move the cursor to the end and delete backwards count times in one adb call."""
     if count < 0:
         raise ValueError("count 不能为负数")
-    keyevent(serial, "KEYCODE_MOVE_END", timeout=timeout)
-    for _ in range(count):
-        keyevent(serial, "KEYCODE_DEL", timeout=timeout)
+    codes = ["KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * count)]
+    _run_adb("-s", serial, "shell", "input", "keyevent", *codes, timeout=timeout)
     return {"serial": serial, "count": count, "status": "success"}
 
 

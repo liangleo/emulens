@@ -301,11 +301,18 @@ def test_clear_text_sends_end_then_deletes(monkeypatch) -> None:
 
     clear_text("emulator-5554", count=3)
 
-    assert calls[0] == ("-s", "emulator-5554", "shell", "input", "keyevent", "KEYCODE_MOVE_END")
-    assert calls[1:] == [
-        ("-s", "emulator-5554", "shell", "input", "keyevent", "KEYCODE_DEL"),
-        ("-s", "emulator-5554", "shell", "input", "keyevent", "KEYCODE_DEL"),
-        ("-s", "emulator-5554", "shell", "input", "keyevent", "KEYCODE_DEL"),
+    assert calls == [
+        (
+            "-s",
+            "emulator-5554",
+            "shell",
+            "input",
+            "keyevent",
+            "KEYCODE_MOVE_END",
+            "KEYCODE_DEL",
+            "KEYCODE_DEL",
+            "KEYCODE_DEL",
+        )
     ]
 
 def test_swipe_rejects_negative_coordinates(monkeypatch) -> None:
