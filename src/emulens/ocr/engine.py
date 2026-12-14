@@ -30,8 +30,28 @@ class OCREngine:
         self._max_image_size = (
             settings.max_image_size if max_image_size is None else max_image_size
         )
+        # PaddleOCR predictor 不是线程安全的；多 worker 并行时在这里串行化
+        self._lock = threading.Lock()
 
     def predict(
+        self,
+        image: str | Path,
+        *,
+        task_id: str | None = None,
+        device: dict[str, Any] | None = None,
+        min_confidence: float | None = None,
+        region: tuple[int, int, int, int] | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            return self._predict(
+                image,
+                task_id=task_id,
+                device=device,
+                min_confidence=min_confidence,
+                region=region,
+            )
+
+    def _predict(
         self,
         image: str | Path,
         *,

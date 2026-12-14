@@ -1,4 +1,4 @@
-"""Bounded task queue with a serial OCR worker and task status tracking."""
+"""Bounded task queue with configurable workers and per-device serialization."""
 
 from __future__ import annotations
 
@@ -57,6 +57,8 @@ class TaskScheduler:
         self._queue: queue.Queue[_Task | None] = queue.Queue(maxsize=max_queue_size)
         self._tasks: dict[str, _Task] = {}
         self._lock = threading.Lock()
+        # 同一台设备同时只允许一个任务，避免两条 flow 抢点击
+        self._device_locks: dict[str, threading.Lock] = {}
         self._workers = [
             threading.Thread(target=self._work, daemon=True) for _ in range(workers)
         ]
@@ -172,6 +174,14 @@ class TaskScheduler:
             finally:
                 self._queue.task_done()
 
+    def _lock_for_device(self, serial: str) -> threading.Lock:
+        with self._lock:
+            lock = self._device_locks.get(serial)
+            if lock is None:
+                lock = threading.Lock()
+                self._device_locks[serial] = lock
+            return lock
+
     def _run(self, task: _Task) -> None:
         with self._lock:
             if task.status == "cancelled":
@@ -181,10 +191,16 @@ class TaskScheduler:
             task.started_at = _now()
 
         started = time.perf_counter()
+        serial = (task.device or {}).get("serial")
+        device_lock = self._lock_for_device(serial) if serial else None
         while True:
             task.attempts += 1
             try:
-                result = task.fn()
+                if device_lock is not None:
+                    with device_lock:
+                        result = task.fn()
+                else:
+                    result = task.fn()
             except Exception as exc:
                 if task.attempts <= task.max_retries and _retryable(exc):
                     continue

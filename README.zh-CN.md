@@ -144,7 +144,7 @@ uv run emulens-flow flows/example/example-suite.yaml --serial 192.168.10.26:5561
 
 ## 9. 批量任务与基准
 
-多设备截图+识别通过调度器串行执行（有界队列、单 worker，worker 数可配置）：
+多设备截图+识别通过有界队列调度（默认单 worker，`EMULENS_WORKERS` 可调）。不同设备任务并行，同一设备由设备锁串行，OCR 推理本身仍串行：
 
 ```python
 from emulens.scheduler import TaskScheduler

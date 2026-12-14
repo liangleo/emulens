@@ -35,7 +35,7 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - `src/emulens/emulator_manager.py` — 在线过滤、serial 校验、`info()` 与 `capture_many()` 组合。
 - `src/emulens/adb_input.py` — 输入操作：`tap`、`swipe`、`type_text`（ASCII 走 `input text`，非 ASCII 需 ADBKeyboard）、`keyevent`；`tap_text` 截图→识别→定位→点击首个匹配中心，未找到抛 `RuntimeError("未找到文本：...")`。
 - `src/emulens/flows/` — 声明式 YAML 流程：`runner.py`（解析/校验/变量替换/执行/报告）、`store.py`（`flows/` 库的 list/read/write，写入前校验且限制目录；`flows/` 内容不提交，模板在 `examples/flows/`）、`screen_cache.py`（参考截图双哈希匹配 + 懒加载 OCR 侧车）、`cli.py` 供 `emulens-flow` 入口。动作见 `docs/flows.md`。
-- `src/emulens/scheduler/` — `TaskScheduler`（有界队列、单 worker、状态/重试/统计）；`operations.py` 提供 `submit_ocr`、`submit_device_ocr`、`submit_batch`。
+- `src/emulens/scheduler/` — `TaskScheduler`（有界队列、worker 数由 `EMULENS_WORKERS` 配置、按设备锁串行、状态/重试/统计）；`operations.py` 提供 `submit_ocr`、`submit_device_ocr`、`submit_batch`。
 - `src/emulens/vision/text_locator.py` — `find_text`（contains/exact/fuzzy）、`find_text_center`、`sort_text_items`；区域识别用 `predict(region=(x,y,w,h))`。`src/emulens/vision/region.py` 的 `normalize_region()` 统一解析 `x,y,w,h` 字符串或序列。`src/emulens/vision/template.py` 负责灰度模板匹配（`match_template`、`validate_threshold`），MCP `find_image`/`tap_image` 与 `crop_screenshot` 基于它。
 - `src/emulens/sdk.py` — `EmuLens` SDK：设备、截图、OCR、定位、批量任务。
 - `examples/` — SDK 与 HTTP 客户端示例。
@@ -74,7 +74,7 @@ uv run ruff check .                                # lint（ruff 为 dev 依赖�
 - 首次识别会触发模型下载/初始化，可能很慢；这是懒加载，不是 bug。
 - 模型目录仅在设置了 `PADDLE_OCR_DET_MODEL_DIR` / `PADDLE_OCR_REC_MODEL_DIR` 且目录完整时才传入，否则走 PaddleX 默认缓存（`~/.paddlex/official_models/`）。
 - 模型档位由 `PADDLE_OCR_DET_MODEL_NAME` / `PADDLE_OCR_REC_MODEL_NAME` 选择，默认 medium；small 约 2.7× 提速但有少量误读，tiny 会漏关键文本。
-- `adb` 必须在 `PATH` 中；单进程 CPU 推理是当前基线，不要假设并发安全（引擎单例有锁，但推理本身串行）。
+- `adb` 必须在 `PATH` 中；`EMULENS_WORKERS>1` 时不同设备任务并行，同一设备由调度器设备锁串行；`OCREngine.predict` 持锁保证单个 PaddleOCR predictor 不被并发调用，不要绕过 `get_ocr_engine()` 自行并发推理。
 - 批量截图逐台执行并捕获异常，单台离线只影响该项结果；截图写入 `output/captures/`。
 - 服务上传图片会落到临时文件并在 `finally` 中删除；`/ocr/capture` 的截图保留在 `output/`。
 - 模板匹配按原尺寸比较：模板图与设备截图分辨率绑定，换分辨率会失配；纯色模板/纯色截图不会命中；模板图放 `flows/<项目>/templates/`。

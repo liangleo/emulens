@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 
 from emulens.scheduler.scheduler import TaskScheduler
@@ -13,7 +14,9 @@ def get_scheduler() -> TaskScheduler:
     if _scheduler is None:
         with _lock:
             if _scheduler is None:
-                _scheduler = TaskScheduler()
+                # EMULENS_WORKERS>1 时多台设备真并行；同设备由 scheduler 内部串行
+                workers = max(1, int(os.environ.get("EMULENS_WORKERS", "1")))
+                _scheduler = TaskScheduler(workers=workers)
     return _scheduler
 
 

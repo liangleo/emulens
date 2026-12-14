@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 
@@ -179,3 +180,38 @@ def test_unknown_provider_from_env_raises(monkeypatch) -> None:
 
     with pytest.raises(ValueError, match="未知 OCR Provider"):
         OCREngine()
+
+
+def test_predict_serializes_provider_calls(image: Path) -> None:
+    active = 0
+    peak = 0
+    guard = threading.Lock()
+
+    class SlowProvider(FakeProvider):
+        name = "slow"
+
+        def __init__(self) -> None:
+            super().__init__(items=[])
+            self.initialized = True
+
+        def initialize(self) -> None:
+            pass
+
+        def recognize(self, image_path: Path) -> list[TextItem]:
+            nonlocal active, peak
+            with guard:
+                active += 1
+                peak = max(peak, active)
+            time.sleep(0.05)
+            with guard:
+                active -= 1
+            return []
+
+    engine = OCREngine(SlowProvider())
+    threads = [threading.Thread(target=engine.predict, args=(image,)) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert peak == 1

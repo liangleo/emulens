@@ -22,7 +22,7 @@
 | 输入操作 | `src/emulens/adb_input.py` | 坐标点击、滑动、文本输入、按键、按识别文本定位并点击 | adb_capture、ocr、text_locator |
 | 流程引擎 | `src/emulens/flows/` | YAML 解析与校验、变量替换、步骤执行、报告与失败截图；流程库 list/read/write | adb_input、adb_capture、ocr、text_locator、pyyaml |
 | 设备管理 | `src/emulens/emulator_manager.py` | 在线过滤、serial 校验的薄封装 | adb_capture |
-| 调度器 | `src/emulens/scheduler/scheduler.py` | 有界队列、单 worker 串行执行、任务状态/重试/统计 | queue、threading |
+| 调度器 | `src/emulens/scheduler/scheduler.py` | 有界队列、worker 数可配置（`EMULENS_WORKERS`）、按设备锁串行、任务状态/重试/统计 | queue、threading |
 | 任务操作 | `src/emulens/scheduler/operations.py` | OCR 与截图识别的任务构建 | scheduler、ocr、adb_capture |
 | 文本定位 | `src/emulens/vision/text_locator.py` | 关键词查找（contains/exact/fuzzy）、中心点、阅读顺序排序 | 标准库 |
 | 模板匹配 | `src/emulens/vision/template.py` | 灰度 `matchTemplate`、阈值校验、最佳匹配 bbox/center | cv2、image_processor |
@@ -95,10 +95,10 @@
 ## 5. 并发与资源模型
 
 - 单进程、CPU 推理；模型由 `get_ocr_engine()` 全局单例持有。
-- 批量任务经 `TaskScheduler` 进入有界队列，默认单 worker 串行执行，worker 数可配置；队列满时提交直接拒绝。
+- 批量任务经 `TaskScheduler` 进入有界队列，worker 数由 `EMULENS_WORKERS` 配置（默认 1）；不同设备并行，同一设备由设备锁串行；队列满时提交直接拒绝。
 - 任务状态：`queued → running → success / failed / cancelled`；ADB/运行期错误可重试，输入类错误不重试。
-- Provider 初始化使用 double-checked locking，避免重复加载；推理本身当前**未加锁**，默认串行使用。
-- FastAPI 的同步路由运行在线程池中，并发请求可能同时进入推理；在引入任务队列（Milestone 3）前，不要假设高并发安全。
+- Provider 初始化使用 double-checked locking，避免重复加载；`OCREngine.predict` 持实例锁串行调用推理，多 worker 共享同一个 predictor 是安全的。
+- FastAPI 的同步路由运行在线程池中，并发请求会经引擎锁串行进入推理，不会并发调用 PaddleOCR。
 - 降采样临时文件写系统临时目录，`finally` 中删除；单张截图写 `output/`，批量截图写 `output/captures/` 并保留。
 - 批量截图逐台执行并捕获异常，单台离线只影响该项结果，不中断其他设备。
 - 模型缓存由 PaddleX 管理（`~/.paddlex/official_models/`），项目 `models/` 仅存放可选的本地模型。

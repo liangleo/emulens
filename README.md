@@ -131,11 +131,11 @@ uv run emulens-flow flows/example/example-suite.yaml --serial 192.168.10.26:5561
   --var name=demo
 ```
 
-Steps: `wait_text`, `wait_gone`, `assert_text`, `tap_text`, `tap`, `swipe`, `type_text`, `keyevent`, `screenshot`, `sleep`, `launch_app`, `clear_text`, `flow`, `repeat`. Compose suites with `flow` (see `examples/flows/example-suite.yaml`). Reports and failure screenshots go to `output/flows/`. Coordinates use a `resolution` base (default `720x1280`) and scale to the device automatically. Templates live in `examples/flows/` (setup copies them to `flows/example/`); your own flows live in `flows/` (local, gitignored; MCP `list_flows` / `read_flow` / `write_flow`). See [docs/flows.md](docs/flows.md).
+Steps: `wait_text`, `wait_gone`, `assert_text`, `tap_text`, `tap`, `swipe`, `type_text`, `keyevent`, `screenshot`, `sleep`, `launch_app`, `clear_text`, `flow`, `repeat`, `wait_image`, `tap_image`. Compose suites with `flow` (see `examples/flows/example-suite.yaml`). Reports and failure screenshots go to `output/flows/`. Coordinates use a `resolution` base (default `720x1280`) and scale to the device automatically. Templates live in `examples/flows/` (setup copies them to `flows/example/`); your own flows live in `flows/` (local, gitignored; MCP `list_flows` / `read_flow` / `write_flow`). See [docs/flows.md](docs/flows.md).
 
 ## 9. Batch tasks and benchmark
 
-Multi-device capture + OCR runs through a bounded scheduler with a single worker by default (configurable):
+Multi-device capture + OCR runs through a bounded scheduler with a single worker by default. Set `EMULENS_WORKERS` to run different devices in parallel; tasks for the same device are serialized by a per-device lock, and OCR inference itself stays serial behind the engine lock:
 
 ```python
 from emulens.scheduler import TaskScheduler

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from emulens.scheduler import TaskScheduler
@@ -95,3 +97,65 @@ def test_stats_aggregates_results(scheduler) -> None:
     assert stats["failure_rate"] == 0.5
     assert stats["avg_duration_ms"] is not None
     assert stats["p95_duration_ms"] is not None
+
+def test_tasks_on_same_device_run_serially() -> None:
+    scheduler = TaskScheduler(workers=2)
+    first_started = threading.Event()
+    release_first = threading.Event()
+    second_started = threading.Event()
+    order: list[str] = []
+
+    def first() -> None:
+        first_started.set()
+        release_first.wait(2)
+        order.append("first")
+
+    def second() -> None:
+        second_started.set()
+        order.append("second")
+
+    first_id = scheduler.submit("flow", first, device={"serial": "s1"})
+    assert first_started.wait(2)
+    second_id = scheduler.submit("flow", second, device={"serial": "s1"})
+    assert not second_started.wait(0.2)
+    release_first.set()
+    assert scheduler.wait(first_id, timeout=2)["status"] == "success"
+    assert scheduler.wait(second_id, timeout=2)["status"] == "success"
+    assert order == ["first", "second"]
+    scheduler.shutdown()
+
+
+def test_tasks_on_different_devices_run_concurrently() -> None:
+    scheduler = TaskScheduler(workers=2)
+    barrier = threading.Barrier(2)
+    finished: list[str] = []
+
+    def task(serial: str):
+        def run() -> dict:
+            barrier.wait(timeout=2)
+            finished.append(serial)
+            return {"serial": serial}
+
+        return run
+
+    task_ids = [
+        scheduler.submit("flow", task(serial), device={"serial": serial})
+        for serial in ("a", "b")
+    ]
+    for task_id in task_ids:
+        assert scheduler.wait(task_id, timeout=3)["status"] == "success"
+    assert sorted(finished) == ["a", "b"]
+    scheduler.shutdown()
+
+
+def test_get_scheduler_reads_workers_env(monkeypatch) -> None:
+    import emulens.scheduler as scheduler_module
+
+    monkeypatch.setattr(scheduler_module, "_scheduler", None)
+    monkeypatch.setenv("EMULENS_WORKERS", "3")
+
+    instance = scheduler_module.get_scheduler()
+    try:
+        assert len(instance._workers) == 3
+    finally:
+        instance.shutdown()
