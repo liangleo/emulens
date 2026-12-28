@@ -2,7 +2,15 @@
   "mcpServers": {
     "emulens": {
       "command": "uv",
-      "args": ["run", "emulens-mcp"]
+      "args": [
+        "run",
+        "emulens-mcp"
+      ],
+      "env": {
+        "PADDLE_OCR_DET_MODEL_NAME": "PP-OCRv6_small_det",
+        "PADDLE_OCR_REC_MODEL_NAME": "PP-OCRv6_small_rec",
+        "EMULENS_WORKERS": "5"
+      }
     }
   }
 }
